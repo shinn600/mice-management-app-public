@@ -137,7 +137,15 @@ export default function SettingsPage() {
 
   const handleDeleteUser = async (id: number) => {
     if (!confirm(t('settings.confirmDeleteUser'))) return;
-    await fetch(`/api/users/${id}`, { method: 'DELETE' });
+    setUserError('');
+    const res = await fetch(`/api/users/${id}`, { method: 'DELETE' });
+    // 自己削除や「最後の管理者の削除」はサーバー側で拒否される。応答を見ないと、
+    // 何も起きていないのに消えたように見えてしまうため、理由を表示する。
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setUserError(data.error || t('common.processing'));
+      return;
+    }
     fetchUsers();
   };
 

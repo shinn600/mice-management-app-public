@@ -118,3 +118,15 @@ export const boardCommentCreateSchema = z.object({
   body: z.string().min(1, 'コメントは必須です'),
   statusChange: z.enum(['open', 'in_progress', 'resolved', 'rejected']).optional().nullable(),
 });
+
+/**
+ * 表示名(User.name)を保存用に正規化する。
+ * User.name は一意制約付きなので、前後の空白や空文字をそのまま入れると
+ * 「見た目は同じなのに別物」「空文字が2人目で衝突する」といった事故になる。
+ * 空白のみ・空文字は「未設定」とみなして null にする。
+ */
+export function normalizeDisplayName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}

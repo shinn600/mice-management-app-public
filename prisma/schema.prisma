@@ -213,7 +213,11 @@ model User {
   id        Int      @id @default(autoincrement())
   username  String   @unique
   password  String
-  name      String?
+  // 表示名も一意にする。コード側は本人特定をすべてIDに直したが、DB側でも重ねて禁止しておけば
+  // 「同名ユーザーによる取り違え」が構造的に起きなくなる（多層防御）。
+  // NULL 同士は SQLite では重複扱いされないため、表示名未設定のユーザーは何人いてもよい。
+  // 空文字は NULL とは別物で2人目から衝突するので、API 側の normalizeDisplayName() が null に寄せる。
+  name      String?  @unique
   email     String?
   role      String   @default("user")
   createdAt DateTime @default(now())

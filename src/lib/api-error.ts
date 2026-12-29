@@ -12,6 +12,20 @@ import { ZodError } from 'zod';
  *   - 一意制約違反(P2002) … 「すでに登録済み」と伝える。これは利用者が直せる種類の失敗
  *   - それ以外         … 固定文言のみ返し、詳細は console.error でサーバーログにだけ残す
  */
+/**
+ * Prisma の一意制約違反(P2002)なら、違反したフィールド名の配列を返す。違反でなければ null。
+ * 呼び出し側で「このユーザーIDは使われています」のように項目ごとの文言を出すために使う。
+ */
+export function uniqueViolationFields(error: unknown): string[] | null {
+  if (!error || typeof error !== 'object') return null;
+  const e = error as { code?: unknown; meta?: { target?: unknown } };
+  if (e.code !== 'P2002') return null;
+  const target = e.meta?.target;
+  if (Array.isArray(target)) return target.map(String);
+  if (typeof target === 'string') return [target];
+  return [];
+}
+
 export function apiError(
   error: unknown,
   fallback = '入力内容を確認してください',
