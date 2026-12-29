@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
+import { passwordSchema } from '@/lib/validators';
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
@@ -31,7 +32,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const { password, name, role } = body;
 
   const data: Record<string, string> = {};
-  if (password) data.password = await bcrypt.hash(password, 12);
+  if (password) {
+    const parsed = passwordSchema.safeParse(password);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+    }
+    data.password = await bcrypt.hash(password, 12);
+  }
   if (name !== undefined) data.name = name;
   if (role) data.role = role;
 

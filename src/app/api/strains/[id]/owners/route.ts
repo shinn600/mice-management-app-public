@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import { canAccessStrain, getCurrentUserId } from '@/lib/strain-access';
+import { requireSession } from '@/lib/api-auth';
 
 async function ownerList(strainId: number) {
   const owners = await prisma.strainOwner.findMany({
@@ -15,6 +16,9 @@ async function ownerList(strainId: number) {
 // Display-only reference info, independent of UserStrain view/operate access control — readable
 // by anyone who can already see the strain, not admin-only.
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   try {
     const { id } = await params;
     const strainId = Number(id);
@@ -62,6 +66,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 // The target user ID is taken from the session and never from the request body, so this endpoint
 // cannot add or remove another account by construction — use the admin-only PUT for that.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   try {
     const userId = await getCurrentUserId();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

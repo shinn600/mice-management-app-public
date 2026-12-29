@@ -2,8 +2,12 @@ import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { boardPostUpdateSchema } from '@/lib/validators';
 import { auth } from '@/auth';
+import { requireSession } from '@/lib/api-auth';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const { id } = await params;
   const post = await prisma.boardPost.findUnique({
     where: { id: Number(id) },

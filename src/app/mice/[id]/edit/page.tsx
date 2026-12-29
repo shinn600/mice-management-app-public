@@ -8,7 +8,7 @@ import { mouseUrl } from '@/lib/utils';
 
 interface Strain { id: number; name: string; color: string; }
 interface Substrain { id: number; number: number; color: string; }
-interface Cage { id: number; cageCode: string; maxCapacity: number; _count: { mice: number }; }
+interface Cage { id: number; cageCode: string; maxCapacity: number; _count: { mice: number }; canUse: boolean; }
 interface MouseOption { id: number; mouseCode: string; sex: string; }
 
 export default function EditMousePage() {
@@ -154,7 +154,8 @@ export default function EditMousePage() {
             <label className="block text-sm font-medium mb-1">{t('mice.cage')}</label>
             <select value={form.cageId} onChange={e => setForm({...form, cageId: e.target.value})} className="w-full border rounded-lg px-3 py-2 text-sm">
               <option value="">{t('common.unassigned')}</option>
-              {cages.map(c => <option key={c.id} value={c.id}>{c.cageCode} ({c._count.mice}/{c.maxCapacity})</option>)}
+              {/* 使えないケージは隠すが、いま入っているケージだけは残す（保存時に黙ってケージ外に出さないため） */}
+              {cages.filter(c => c.canUse || String(c.id) === String(form.cageId)).map(c => <option key={c.id} value={c.id}>{c.cageCode} ({c._count.mice}/{c.maxCapacity})</option>)}
             </select>
           </div>
           <div>

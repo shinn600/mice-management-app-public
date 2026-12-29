@@ -9,7 +9,7 @@ import { mouseUrl } from '@/lib/utils';
 
 interface Strain { id: number; name: string; }
 interface Substrain { id: number; number: number; }
-interface Cage { id: number; cageCode: string; maxCapacity: number; _count: { mice: number }; }
+interface Cage { id: number; cageCode: string; maxCapacity: number; _count: { mice: number }; canUse: boolean; }
 interface MouseOption { id: number; mouseCode: string; sex: string; }
 
 export default function NewMousePage() {
@@ -30,7 +30,8 @@ export default function NewMousePage() {
 
   useEffect(() => {
     fetch('/api/strains').then(r => r.json()).then(setStrains);
-    fetch('/api/cages').then(r => r.json()).then(setCages);
+    // canUse=false のケージは他グループが使用中なので、マウスを入れる候補から外す。
+    fetch('/api/cages').then(r => r.json()).then((cs: any[]) => setCages(cs.filter(c => c.canUse)));
     fetch('/api/mice').then(r => r.json()).then(setAllMice);
   }, []);
 

@@ -1,8 +1,13 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllowedStrainIds } from '@/lib/strain-access';
+import { requireSession } from '@/lib/api-auth';
+import { canUseCage } from '@/lib/cage-access';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const { id } = await params;
   const cage = await prisma.cage.findUnique({
     where: { id: Number(id) },
@@ -16,15 +21,30 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   return NextResponse.json(cage);
 }
 
+// ケージの設定変更・削除は、そのケージを使ってよいユーザーだけに許可する。
+// 空のケージは誰でも可、マウスがいる場合は全頭が自分の許可系統で、かつそれらのマウスに
+// 紐づく承認書すべてにアクセスできることが条件（src/lib/cage-access.ts 参照）。
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const { id } = await params;
+  if (!(await canUseCage(Number(id)))) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
   const body = await request.json();
   const cage = await prisma.cage.update({ where: { id: Number(id) }, data: body });
   return NextResponse.json(cage);
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const { id } = await params;
+  if (!(await canUseCage(Number(id)))) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
   await prisma.cage.delete({ where: { id: Number(id) } });
   return NextResponse.json({ success: true });
 }

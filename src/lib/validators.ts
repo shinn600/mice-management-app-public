@@ -1,5 +1,19 @@
 import { z } from 'zod';
 
+// パスワードポリシー。ログイン試行のレート制限・アカウントロックがまだ無い以上
+// （レポート H4 / M3）、長さが事実上の唯一の防御線になるため最低12文字とする。
+export const PASSWORD_MIN_LENGTH = 12;
+
+export const passwordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `パスワードは${PASSWORD_MIN_LENGTH}文字以上で設定してください`)
+  // bcrypt は72バイトを超える入力を黙って切り捨てる。切り捨てられた分は検証されないため、
+  // 長いパスフレーズを設定したつもりで実際の強度が頭打ちになる事故を防ぐ目的で明示的に弾く。
+  .refine(
+    (v) => new TextEncoder().encode(v).length <= 72,
+    'パスワードは72バイト以内で設定してください（日本語を含む場合は文字数が少なくなります）',
+  );
+
 export const strainCreateSchema = z.object({
   name: z.string().min(1, '系統名は必須です'),
   geneticBackground: z.string().min(1, '遺伝子背景は必須です'),

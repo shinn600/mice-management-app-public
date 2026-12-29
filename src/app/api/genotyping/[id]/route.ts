@@ -2,8 +2,12 @@ import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { canAccessMouse } from '@/lib/strain-access';
 import { pcrResultToGenotype } from '@/lib/genotype';
+import { requireSession } from '@/lib/api-auth';
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const { id } = await params;
   const record = await prisma.genotypingRecord.findUnique({ where: { id: Number(id) }, select: { mouseId: true } });
   if (!record) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -23,6 +27,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const { id } = await params;
   const record = await prisma.genotypingRecord.findUnique({ where: { id: Number(id) }, select: { mouseId: true } });
   if (!record) return NextResponse.json({ error: 'Not found' }, { status: 404 });

@@ -3,8 +3,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { boardPostCreateSchema } from '@/lib/validators';
 import { auth } from '@/auth';
 import { sendBoardNotification } from '@/lib/mailer';
+import { requireSession } from '@/lib/api-auth';
 
 export async function GET(request: NextRequest) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const { searchParams } = new URL(request.url);
   const category = searchParams.get('category');
   const status = searchParams.get('status');

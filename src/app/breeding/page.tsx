@@ -42,6 +42,7 @@ export default function BreedingPage() {
   const [allMales, setAllMales] = useState<any[]>([]);
   const [allFemales, setAllFemales] = useState<any[]>([]);
   const [cages, setCages] = useState<any[]>([]);
+  const [submitError, setSubmitError] = useState('');
   const [form, setForm] = useState({ maleId: '', femaleId: '', startDate: todayString(), cageId: '', note: '' });
 
   const fetchPairs = async () => {
@@ -93,7 +94,8 @@ export default function BreedingPage() {
   useEffect(() => {
     fetchPairs();
     fetch('/api/strains').then(r => r.json()).then(setStrains);
-    fetch('/api/cages').then(r => r.json()).then(setCages);
+    // canUse=false のケージは他グループが使用中なので、マウスを入れる候補から外す。
+    fetch('/api/cages').then(r => r.json()).then((cs: any[]) => setCages(cs.filter(c => c.canUse)));
     if (filterStrainId) fetchSubstrains(filterStrainId);
   }, []);
 
@@ -115,7 +117,8 @@ export default function BreedingPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await fetch('/api/breeding', {
+    setSubmitError('');
+    const res = await fetch('/api/breeding', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -126,6 +129,11 @@ export default function BreedingPage() {
         note: form.note || null,
       }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setSubmitError(data.error || t('common.processing'));
+      return;
+    }
     setForm({ maleId: '', femaleId: '', startDate: todayString(), cageId: '', note: '' });
     setShowForm(false);
     fetchPairs();
@@ -206,6 +214,7 @@ export default function BreedingPage() {
 
       {showForm && (
         <form onSubmit={handleSubmit} className="bg-white p-4 rounded-lg shadow mb-6 grid grid-cols-2 gap-4">
+          {submitError && <p className="col-span-2 text-sm text-red-600">{submitError}</p>}
           <div>
             <label className="block text-sm font-medium mb-1">{t('breeding.male')} *</label>
             <select value={form.maleId} onChange={e => setForm({...form, maleId: e.target.value})} required className="w-full border rounded-lg px-3 py-2 text-sm">

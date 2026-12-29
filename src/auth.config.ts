@@ -4,15 +4,25 @@ export const authConfig: NextAuthConfig = {
   pages: { signIn: '/login' },
   callbacks: {
     authorized({ auth, request: { nextUrl } }) {
-      const isLoggedIn = !!auth?.user;
       const pathname = nextUrl.pathname;
       const isPublic =
         pathname.startsWith('/login') ||
         pathname.startsWith('/setup') ||
         pathname.startsWith('/api/auth') ||
         pathname === '/api/users';
-      if (!isPublic && !isLoggedIn) return false;
-      return true;
+      if (isPublic) return true;
+
+      // Verify a concrete identity field, not just that `auth` / `auth.user` exists.
+      // When the Auth.js configuration errors, @auth/core answers the internal session request
+      // with `{ message: "There was a problem with the server configuration..." }` and next-auth
+      // passes that parsed body here as `auth`, so an existence-only check fails OPEN and lets
+      // every unauthenticated request through (CVE-2026-73421 / GHSA-8fpg-xm3f-6cx3). That body
+      // carries no `user`, so the previous `!!auth?.user` already failed closed — this keeps it
+      // that way explicitly, so a later refactor to `!!auth` cannot reintroduce the bypass.
+      // The session callback below always sets user.id (token.uid, falling back to token.sub).
+      const userId = (auth?.user as { id?: unknown } | undefined)?.id;
+      const isLoggedIn = (typeof userId === 'string' && userId.length > 0) || typeof userId === 'number';
+      return isLoggedIn;
     },
     jwt({ token, user }) {
       if (user) {

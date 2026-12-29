@@ -170,6 +170,23 @@ model ExperimentApproval {
   updatedAt      DateTime  @updatedAt
 
   usages ComplianceUsage[]
+  owners ComplianceOwner[]
+}
+
+// 動物実験計画書の「担当者」。表示専用の StrainOwner とは異なり、これはアクセス制御に使う：
+// 承認書の変更・削除（PUT/DELETE /api/compliance/[id]）と使用実績の記録
+// （POST /api/compliance/[id]/usages）を admin とここに登録された担当者のみに限定する。
+// 担当者を1人も割り当てていない承認書は「制限なし」として扱い、全ログインユーザーが従来どおり
+// 操作できる。導入時に既存の承認書が一斉にロックされて運用が止まるのを避けるための既定値で、
+// 承認書ごとに担当者を1人でも割り当てた時点でその承認書だけが担当者限定に切り替わる。
+model ComplianceOwner {
+  id                   Int                @id @default(autoincrement())
+  experimentApprovalId Int
+  experimentApproval   ExperimentApproval @relation(fields: [experimentApprovalId], references: [id], onDelete: Cascade)
+  userId               Int
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([experimentApprovalId, userId])
 }
 
 model ComplianceUsage {
@@ -206,6 +223,7 @@ model User {
   boardComments BoardComment[]
   allowedStrains UserStrain[]
   ownedStrains  StrainOwner[]
+  ownedApprovals ComplianceOwner[]
 }
 
 model UserStrain {

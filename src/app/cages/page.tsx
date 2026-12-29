@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useState } from 'react';
+import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import PageHeader from '@/components/PageHeader';
 import { useLanguage } from '@/components/LanguageContext';
@@ -9,11 +10,18 @@ import { SEX_LABELS } from '@/lib/constants';
 
 interface Rack { id: number; name: string; location: string | null; _count: { cages: number }; }
 interface CageMouse { id: number; mouseCode: string; sex: string; status: string; strain: { name: string; color: string } | null; }
-interface Cage { id: number; cageCode: string; maxCapacity: number; shelfNumber: string | null; note: string | null; rack: { name: string } | null; _count: { mice: number }; }
+// canUse: このケージを削除したりマウスを入れたりできるか（APIが算出して返す）。
+// 空のケージは誰でも可、マウスがいる場合は全頭が自分の許可系統で、かつそれらのマウスに
+// 紐づく承認書すべてにアクセスできるときだけ true。admin は常に true。
+interface Cage { id: number; cageCode: string; maxCapacity: number; shelfNumber: string | null; note: string | null; rack: { name: string } | null; _count: { mice: number }; canUse: boolean; }
 
 export default function CagesPage() {
   const { t } = useLanguage();
+  // ラックの登録・削除は admin のみ（APIも admin 限定）。一般ユーザーには操作UIを出さない。
+  const { data: session } = useSession();
+  const isAdmin = (session?.user as any)?.role === 'admin';
   const [tab, setTab] = useState<'cages' | 'racks'>('cages');
+  const [actionError, setActionError] = useState('');
 
   // --- Cage state ---
   const [cages, setCages] = useState<Cage[]>([]);
@@ -77,7 +85,13 @@ export default function CagesPage() {
   };
   const handleCageDelete = async (id: number) => {
     if (!confirm(t('common.confirmDelete'))) return;
-    await fetch(`/api/cages/${id}`, { method: 'DELETE' });
+    setActionError('');
+    const res = await fetch(`/api/cages/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setActionError(data.error || t('cages.cannotUse'));
+      return;
+    }
     fetchAll();
   };
 
@@ -95,7 +109,13 @@ export default function CagesPage() {
   };
   const handleRackDelete = async (id: number) => {
     if (!confirm(t('common.confirmDelete'))) return;
-    await fetch(`/api/racks/${id}`, { method: 'DELETE' });
+    setActionError('');
+    const res = await fetch(`/api/racks/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setActionError(data.error || t('common.processing'));
+      return;
+    }
     fetchAll();
   };
 
@@ -110,9 +130,11 @@ export default function CagesPage() {
         action={
           tab === 'cages'
             ? <button onClick={() => setShowCageForm(!showCageForm)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">{t('cages.new')}</button>
-            : <button onClick={() => setShowRackForm(!showRackForm)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">{t('racks.new')}</button>
+            : isAdmin ? <button onClick={() => setShowRackForm(!showRackForm)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">{t('racks.new')}</button> : undefined
         }
       />
+
+      {actionError && <p className="mb-4 text-sm text-red-600">{actionError}</p>}
 
       {/* Tabs */}
       <div className="flex border-b mb-4">
@@ -180,12 +202,16 @@ export default function CagesPage() {
                         </td>
                         <td className="px-4 py-3">{cage.rack?.name || '-'}</td>
                         <td className="px-4 py-3">
-                          <button
-                            onClick={e => { e.stopPropagation(); handleCageDelete(cage.id); }}
-                            className="text-red-600 hover:underline text-sm"
-                          >
-                            {t('common.delete')}
-                          </button>
+                          {cage.canUse ? (
+                            <button
+                              onClick={e => { e.stopPropagation(); handleCageDelete(cage.id); }}
+                              className="text-red-600 hover:underline text-sm"
+                            >
+                              {t('common.delete')}
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400" title={t('cages.cannotUse')}>—</span>
+                          )}
                         </td>
                       </tr>
                       {expandedCageId === cage.id && (
@@ -235,7 +261,7 @@ export default function CagesPage() {
             </label>
           </div>
 
-          {showRackForm && (
+          {isAdmin && showRackForm && (
             <form onSubmit={handleRackSubmit} className="bg-white p-4 rounded-lg shadow mb-6 grid grid-cols-2 gap-4">
               <div><label className="block text-sm font-medium mb-1">{t('racks.name')} *</label><input value={rackForm.name} onChange={e => setRackForm({...rackForm, name: e.target.value})} required className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
               <div><label className="block text-sm font-medium mb-1">{t('racks.location')}</label><input value={rackForm.location} onChange={e => setRackForm({...rackForm, location: e.target.value})} className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
@@ -260,7 +286,7 @@ export default function CagesPage() {
                       <td className="px-4 py-3 font-medium">{rack.name}</td>
                       <td className="px-4 py-3">{rack.location || '-'}</td>
                       <td className="px-4 py-3">{rack._count.cages}</td>
-                      <td className="px-4 py-3"><button onClick={() => handleRackDelete(rack.id)} className="text-red-600 hover:underline text-sm">{t('common.delete')}</button></td>
+                      <td className="px-4 py-3">{isAdmin ? <button onClick={() => handleRackDelete(rack.id)} className="text-red-600 hover:underline text-sm">{t('common.delete')}</button> : <span className="text-xs text-slate-400">—</span>}</td>
                     </tr>
                   ))}
                   {filteredRacks.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-400">{t('racks.noRacks')}</td></tr>}

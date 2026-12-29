@@ -2,8 +2,12 @@ import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { strainCreateSchema } from '@/lib/validators';
 import { getAllowedStrainIds, canAccessStrain } from '@/lib/strain-access';
+import { requireSession, requireAdmin } from '@/lib/api-auth';
 
 export async function GET() {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const allowedIds = await getAllowedStrainIds();
   const where = allowedIds === null ? {} : { id: { in: allowedIds } };
   const strains = await prisma.strain.findMany({
@@ -24,7 +28,11 @@ export async function GET() {
   return NextResponse.json(sorted);
 }
 
+// 系統の登録・変更・削除は admin のみ（運用方針）。閲覧は従来どおり系統アクセス制御に従う。
 export async function POST(request: NextRequest) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   try {
     const body = await request.json();
     const data = strainCreateSchema.parse(body);

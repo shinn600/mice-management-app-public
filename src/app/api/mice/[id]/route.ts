@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { canAccessMouse, canAccessStrain } from '@/lib/strain-access';
+import { canUseCage } from '@/lib/cage-access';
+import { requireSession } from '@/lib/api-auth';
 
 async function resolveMouseId(param: string): Promise<number | null> {
   const decoded = decodeURIComponent(param);
@@ -15,6 +17,9 @@ async function resolveMouseId(param: string): Promise<number | null> {
 }
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const { id } = await params;
   const numericId = await resolveMouseId(id);
   if (numericId === null) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -47,6 +52,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 }
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   try {
     const { id } = await params;
     const numericId = await resolveMouseId(id);
@@ -54,6 +62,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (!(await canAccessMouse(numericId))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const body = await request.json();
     if (body.strainId && !(await canAccessStrain(Number(body.strainId)))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    // 移動先のケージが使えるかを確認する（ケージから出す cageId=null は制限しない）。
+    if (body.cageId && !(await canUseCage(Number(body.cageId)))) {
+      return NextResponse.json({ error: 'このケージは使用できません' }, { status: 403 });
+    }
 
     // Only include fields that were explicitly sent in the request body
     const data: Record<string, any> = {};
@@ -87,6 +99,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const { id } = await params;
   const numericId = await resolveMouseId(id);
   if (numericId === null) return NextResponse.json({ error: 'Not found' }, { status: 404 });

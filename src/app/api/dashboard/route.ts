@@ -1,8 +1,12 @@
 import { prisma } from '@/lib/prisma';
 import { NextResponse } from 'next/server';
 import { getAllowedStrainIds } from '@/lib/strain-access';
+import { requireSession } from '@/lib/api-auth';
 
 export async function GET() {
+  const denied = await requireSession();
+  if (denied) return denied;
+
   const allowedIds = await getAllowedStrainIds();
   const strainWhere = allowedIds === null ? {} : { id: { in: allowedIds } };
   const mouseWhere = allowedIds === null ? {} : { strainId: { in: allowedIds } };

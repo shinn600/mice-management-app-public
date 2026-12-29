@@ -163,10 +163,12 @@ export default function StrainsPage() {
       <PageHeader
         title={t('strains.title')}
         description={t('strains.description')}
-        action={<button onClick={() => { setShowForm(!showForm); setEditId(null); setForm({ name: '', geneticBackground: '', modificationType: '', description: '', color: '#4F46E5' }); }} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">{`+ ${t('strains.new')}`}</button>}
+        action={isAdmin ? <button onClick={() => { setShowForm(!showForm); setEditId(null); setForm({ name: '', geneticBackground: '', modificationType: '', description: '', color: '#4F46E5' }); }} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">{`+ ${t('strains.new')}`}</button> : undefined}
       />
 
-      {showForm && (
+      {/* 系統の登録・編集・削除は admin のみ（API も admin 限定）。
+          サブ系統の追加・削除は従来どおり系統アクセス権を持つユーザーが行える。 */}
+      {isAdmin && showForm && (
         <form onSubmit={handleSubmit} className="bg-white p-4 rounded-lg shadow mb-6 grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium mb-1">{t('strains.name')} *</label>
@@ -272,8 +274,14 @@ export default function StrainsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 flex gap-2">
-                      <button onClick={() => handleEdit(strain)} className="text-indigo-600 hover:underline text-sm">{t('common.edit')}</button>
-                      <button onClick={() => handleDelete(strain.id)} className="text-red-600 hover:underline text-sm">{t('common.delete')}</button>
+                      {isAdmin ? (
+                        <>
+                          <button onClick={() => handleEdit(strain)} className="text-indigo-600 hover:underline text-sm">{t('common.edit')}</button>
+                          <button onClick={() => handleDelete(strain.id)} className="text-red-600 hover:underline text-sm">{t('common.delete')}</button>
+                        </>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
                     </td>
                   </tr>
                   {expandedStrainId === strain.id && (
@@ -287,21 +295,28 @@ export default function StrainsPage() {
                           {(substrains[strain.id] || []).map(ss => (
                             <span key={ss.id} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium text-white" style={{ backgroundColor: ss.color }}>
                               #{ss.number}
-                              <label title="色を変更" className="cursor-pointer opacity-70 hover:opacity-100">
-                                🎨
-                                <input type="color" value={ss.color} onChange={async e => {
-                                  const newColor = e.target.value;
-                                  await fetch(`/api/strains/${strain.id}/substrains?subId=${ss.id}`, {
-                                    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ color: newColor }),
-                                  });
-                                  await fetchSubstrains(strain.id);
-                                }} className="sr-only" />
-                              </label>
-                              <button onClick={() => handleDeleteSubstrain(strain.id, ss.id)} className="opacity-70 hover:opacity-100 ml-0.5">×</button>
+                              {/* サブ系統の色変更・削除・追加は admin のみ（API も admin 限定）。
+                                  一般ユーザーには一覧の表示だけ残す。 */}
+                              {isAdmin && (
+                                <>
+                                  <label title="色を変更" className="cursor-pointer opacity-70 hover:opacity-100">
+                                    🎨
+                                    <input type="color" value={ss.color} onChange={async e => {
+                                      const newColor = e.target.value;
+                                      await fetch(`/api/strains/${strain.id}/substrains?subId=${ss.id}`, {
+                                        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ color: newColor }),
+                                      });
+                                      await fetchSubstrains(strain.id);
+                                    }} className="sr-only" />
+                                  </label>
+                                  <button onClick={() => handleDeleteSubstrain(strain.id, ss.id)} className="opacity-70 hover:opacity-100 ml-0.5">×</button>
+                                </>
+                              )}
                             </span>
                           ))}
                         </div>
+                        {isAdmin && (
                         <div className="flex items-center gap-2">
                           <input
                             type="number"
@@ -320,6 +335,7 @@ export default function StrainsPage() {
                           </button>
                           {subError && <span className="text-red-600 text-xs">{subError}</span>}
                         </div>
+                        )}
                       </td>
                     </tr>
                   )}

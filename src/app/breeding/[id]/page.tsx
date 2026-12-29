@@ -15,7 +15,7 @@ export default function BreedingDetailPage() {
   const router = useRouter();
   const [pair, setPair] = useState<any>(null);
   const [allMice, setAllMice] = useState<{ id: number; mouseCode: string; sex: string }[]>([]);
-  const [cages, setCages] = useState<{ id: number; cageCode: string; maxCapacity: number; _count: { mice: number } }[]>([]);
+  const [cages, setCages] = useState<{ id: number; cageCode: string; maxCapacity: number; _count: { mice: number }; canUse: boolean }[]>([]);
 
   // Plug form
   const [showPlugForm, setShowPlugForm] = useState(false);
@@ -251,7 +251,8 @@ export default function BreedingDetailPage() {
                 <label className="block text-xs font-medium mb-1">{t('mice.cage')}</label>
                 <select value={pairEditForm.cageId} onChange={e => setPairEditForm({...pairEditForm, cageId: e.target.value})} className="w-full border rounded px-2 py-1.5 text-sm bg-white">
                   <option value="">{t('common.unassigned')}</option>
-                  {cages.map(c => <option key={c.id} value={c.id}>{c.cageCode} ({c._count.mice}/{c.maxCapacity})</option>)}
+                  {/* 使えないケージは隠すが、いま使っているケージだけは残す */}
+                  {cages.filter(c => c.canUse || String(c.id) === String(pairEditForm.cageId)).map(c => <option key={c.id} value={c.id}>{c.cageCode} ({c._count.mice}/{c.maxCapacity})</option>)}
                 </select>
               </div>
               <div>

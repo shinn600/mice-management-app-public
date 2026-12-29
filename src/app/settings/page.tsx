@@ -143,11 +143,18 @@ export default function SettingsPage() {
 
   const handleChangePw = async (id: number) => {
     if (!newPw) return;
-    await fetch(`/api/users/${id}`, {
+    setUserError('');
+    const res = await fetch(`/api/users/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: newPw }),
     });
+    // パスワードポリシー違反などで 400 が返るため、黙って閉じずにエラーを表示する。
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setUserError(data.error || t('common.processing'));
+      return;
+    }
     setEditingPw(null);
     setNewPw('');
   };
@@ -425,7 +432,8 @@ export default function SettingsPage() {
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">{t('settings.password')} *</label>
-              <input type="password" value={newUser.password} onChange={e => setNewUser({...newUser, password: e.target.value})} required className="w-full border rounded-lg px-3 py-2 text-sm" />
+              <input type="password" value={newUser.password} onChange={e => setNewUser({...newUser, password: e.target.value})} required minLength={12} className="w-full border rounded-lg px-3 py-2 text-sm" />
+              <p className="text-xs text-slate-500 mt-1">{t('settings.passwordHint')}</p>
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">{t('settings.role')}</label>

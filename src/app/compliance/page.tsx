@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSession } from 'next-auth/react';
 import PageHeader from '@/components/PageHeader';
 import { formatDate, todayString } from '@/lib/date-utils';
 import { useLanguage } from '@/components/LanguageContext';
@@ -9,6 +10,10 @@ interface Approval { id: number; approvalNumber: string; title: string; allowedC
 
 export default function CompliancePage() {
   const { t } = useLanguage();
+  // 承認書の新規作成・削除はAPI側で管理者限定のため、一般ユーザーには操作UI自体を出さない
+  // （出すと押せるのに403になる）。使用実績の記録は詳細ページ側で全ユーザーが行える。
+  const { data: session } = useSession();
+  const isAdmin = (session?.user as any)?.role === 'admin';
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ approvalNumber: '', title: '', allowedCount: 1, startDate: todayString(), endDate: '', note: '' });
@@ -26,8 +31,8 @@ export default function CompliancePage() {
 
   return (
     <div>
-      <PageHeader title={t('compliance.title')} description={t('compliance.description')} action={<button onClick={() => setShowForm(!showForm)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">{t('compliance.new')}</button>} />
-      {showForm && (
+      <PageHeader title={t('compliance.title')} description={t('compliance.description')} action={isAdmin ? <button onClick={() => setShowForm(!showForm)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">{t('compliance.new')}</button> : undefined} />
+      {isAdmin && showForm && (
         <form onSubmit={handleSubmit} className="bg-white p-4 rounded-lg shadow mb-6 grid grid-cols-2 gap-4">
           <div><label className="block text-sm font-medium mb-1">{t('compliance.approvalNumber')} *</label><input value={form.approvalNumber} onChange={e => setForm({...form, approvalNumber: e.target.value})} required className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
           <div><label className="block text-sm font-medium mb-1">{t('compliance.experimentTitle')} *</label><input value={form.title} onChange={e => setForm({...form, title: e.target.value})} required className="w-full border rounded-lg px-3 py-2 text-sm" /></div>

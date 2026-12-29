@@ -35,6 +35,11 @@ export default function SetupPage() {
       setError('パスワードが一致しません');
       return;
     }
+    // サーバ側 (passwordSchema) と同じ下限。送信前に弾いて往復を減らす。
+    if (password.length < 12) {
+      setError('パスワードは12文字以上で設定してください');
+      return;
+    }
     setLoading(true);
     setError('');
     const res = await fetch('/api/users', {
@@ -91,8 +96,10 @@ export default function SetupPage() {
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 required
+                minLength={12}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
+              <p className="text-xs text-slate-500 mt-1">12文字以上で設定してください。</p>
             </div>
             <div>
               <label className="block text-sm font-medium mb-1 text-slate-700">パスワード（確認） <span className="text-red-500">*</span></label>
