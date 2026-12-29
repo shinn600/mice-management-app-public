@@ -320,7 +320,7 @@ export default function MouseDetailPage() {
             ) : <p className="text-sm text-slate-400">{t('genotyping.noRecords')}</p>}
           </div>
 
-          {mouse.complianceUsages && mouse.complianceUsages.length > 0 && (
+          {((mouse.complianceUsages && mouse.complianceUsages.length > 0) || mouse.hiddenUsageCount > 0) && (
             <div className="bg-white p-6 rounded-lg shadow">
               <h2 className="font-semibold mb-4">{t('mice.experimentUsage')}</h2>
               {mouse.complianceUsages.map((u: any) => (
@@ -329,6 +329,11 @@ export default function MouseDetailPage() {
                   <div className="text-slate-500">{formatDate(u.usageDate)}</div>
                 </div>
               ))}
+              {mouse.hiddenUsageCount > 0 && (
+                <p className="text-xs text-slate-500 pt-2">
+                  {t('cages.hiddenApprovals')}: {mouse.hiddenUsageCount}
+                </p>
+              )}
             </div>
           )}
         </div>

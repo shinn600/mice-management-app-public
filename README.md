@@ -94,9 +94,12 @@ npm run dev
 
 1. Oracle Cloud にサインアップし、コンパートメント内で「インスタンスの作成」を選ぶ
 2. **シェイプ**：Always Free 対象のものを選ぶ
-   - `VM.Standard.A1.Flex`（ARM Ampere）：合計 4 OCPU / 24GB RAM まで無料。**こちらを推奨**
+   - `VM.Standard.A1.Flex`（ARM Ampere）：合計 2 OCPU / 12GB RAM まで無料。**こちらを推奨**
      （Next.js の本番ビルドはメモリを使うため、1 OCPU / 6GB 程度は割り当てておくと安定します）
-   - `VM.Standard.E2.1.Micro`（AMD）：1 OCPU / 1GB RAM。無料だがビルドがメモリ不足になりやすい
+   - `VM.Standard.E2.1.Micro`（AMD）：1/8 OCPU / 1GB RAM。無料だがビルドがメモリ不足になりやすい
+
+   > Always Free の上限は変更されることがあります（ARM A1 枠は以前 4 OCPU / 24GB でした）。
+   > 構築前に [Oracle 公式ドキュメント](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm) で最新の値を確認してください。
 3. **イメージ**：Ubuntu（LTS）
 4. **SSH キー**：公開鍵を登録し、秘密鍵（`.key` ファイル）をダウンロードして保管する
    - この秘密鍵は再ダウンロードできません。紛失するとログインできなくなります

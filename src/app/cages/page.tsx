@@ -10,6 +10,9 @@ import { SEX_LABELS } from '@/lib/constants';
 
 interface Rack { id: number; name: string; location: string | null; _count: { cages: number }; }
 interface CageMouse { id: number; mouseCode: string; sex: string; status: string; strain: { name: string; color: string } | null; }
+// ケージに紐づく動物実験計画書。ケージ自体は承認書と直接紐づいていないため、
+// API が収容中のマウスの使用実績からたどって返す。閲覧権限のないものは件数だけ届く。
+interface CageApproval { id: number; approvalNumber: string; title: string; }
 // canUse: このケージを削除したりマウスを入れたりできるか（APIが算出して返す）。
 // 空のケージは誰でも可、マウスがいる場合は全頭が自分の許可系統で、かつそれらのマウスに
 // 紐づく承認書すべてにアクセスできるときだけ true。admin は常に true。
@@ -34,6 +37,7 @@ export default function CagesPage() {
   const [cageForm, setCageForm] = useState({ cageCode: '', maxCapacity: 5, rackId: '', shelfNumber: '', note: '' });
   const [expandedCageId, setExpandedCageId] = useState<number | null>(null);
   const [cageMice, setCageMice] = useState<Record<number, CageMouse[]>>({});
+  const [cageApprovals, setCageApprovals] = useState<Record<number, { approvals: CageApproval[]; hidden: number }>>({});
 
   // --- Rack state ---
   const [hideUnused, setHideUnused] = useState(() => {
@@ -62,6 +66,10 @@ export default function CagesPage() {
     if (!cageMice[id]) {
       const data = await fetch(`/api/cages/${id}`).then(r => r.json());
       setCageMice(prev => ({ ...prev, [id]: data.mice || [] }));
+      setCageApprovals(prev => ({
+        ...prev,
+        [id]: { approvals: data.approvals || [], hidden: data.hiddenApprovalCount || 0 },
+      }));
     }
   };
 
@@ -236,6 +244,34 @@ export default function CagesPage() {
                                 ))}
                               </div>
                             )}
+
+                            <div className="mt-3 pt-3 border-t border-indigo-200">
+                              <p className="text-xs font-semibold text-indigo-700 mb-1.5">{t('cages.approvals')}</p>
+                              {!cageApprovals[cage.id] ? (
+                                <span className="text-slate-400 text-xs">{t('common.loading')}</span>
+                              ) : cageApprovals[cage.id].approvals.length === 0 && cageApprovals[cage.id].hidden === 0 ? (
+                                <span className="text-slate-400 text-xs">{t('cages.noApprovals')}</span>
+                              ) : (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {cageApprovals[cage.id].approvals.map(a => (
+                                    <Link
+                                      key={a.id}
+                                      href={`/compliance/${a.id}`}
+                                      onClick={e => e.stopPropagation()}
+                                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-100"
+                                    >
+                                      {a.approvalNumber}
+                                      <span className="font-normal text-slate-500">{a.title}</span>
+                                    </Link>
+                                  ))}
+                                  {cageApprovals[cage.id].hidden > 0 && (
+                                    <span className="text-xs text-slate-500">
+                                      {t('cages.hiddenApprovals')}: {cageApprovals[cage.id].hidden}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       )}

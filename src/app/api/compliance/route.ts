@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { experimentApprovalCreateSchema } from '@/lib/validators';
 import { requireSession, requireAdmin } from '@/lib/api-auth';
+import { accessibleApprovalIds } from '@/lib/compliance-access';
 
 export async function GET() {
   const denied = await requireSession();
@@ -11,7 +12,15 @@ export async function GET() {
     include: { _count: { select: { usages: true } } },
     orderBy: { createdAt: 'desc' },
   });
-  return NextResponse.json(approvals);
+
+  // 担当者を割り当てた承認書は、admin とその担当者にしか見せない。
+  // 担当者未設定の承認書は従来どおり全員に見える（compliance-access.ts の既定）。
+  const accessible = await accessibleApprovalIds(approvals.map((a) => a.id));
+  const visible = accessible === null ? approvals : approvals.filter((a) => accessible.has(a.id));
+
+  // 閲覧できる＝変更・削除もできる、という対応関係にしてある。canManage は画面の
+  // ボタン出し分け用で、実際の可否は書き込み時にサーバ側が毎回判定する。
+  return NextResponse.json(visible.map((a) => ({ ...a, canManage: true })));
 }
 
 // 動物実験計画書（承認番号・使用可能頭数・期間）は規程上の記録であり、書き換えや削除は

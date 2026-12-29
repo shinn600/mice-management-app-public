@@ -6,7 +6,9 @@ import PageHeader from '@/components/PageHeader';
 import { formatDate, todayString } from '@/lib/date-utils';
 import { useLanguage } from '@/components/LanguageContext';
 
-interface Approval { id: number; approvalNumber: string; title: string; allowedCount: number; startDate: string | null; endDate: string | null; _count: { usages: number }; }
+// canManage: この承認書を変更・削除できるか（API が算出）。閲覧できる＝変更できる、という
+// 対応にしてあるため実質つねに true だが、将来既定を変えても UI が追従するよう受け取っておく。
+interface Approval { id: number; approvalNumber: string; title: string; allowedCount: number; startDate: string | null; endDate: string | null; note: string | null; canManage: boolean; _count: { usages: number }; }
 
 export default function CompliancePage() {
   const { t } = useLanguage();
@@ -16,30 +18,79 @@ export default function CompliancePage() {
   const isAdmin = (session?.user as any)?.role === 'admin';
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ approvalNumber: '', title: '', allowedCount: 1, startDate: todayString(), endDate: '', note: '' });
+  const [editId, setEditId] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const emptyForm = { approvalNumber: '', title: '', allowedCount: 1, startDate: todayString(), endDate: '', note: '' };
+  const [form, setForm] = useState(emptyForm);
 
-  const fetchApprovals = async () => { setApprovals(await fetch('/api/compliance').then(r => r.json())); };
+  const fetchApprovals = async () => {
+    const data = await fetch('/api/compliance').then(r => r.json());
+    setApprovals(Array.isArray(data) ? data : []);
+  };
   useEffect(() => { fetchApprovals(); }, []);
+
+  const closeForm = () => { setShowForm(false); setEditId(null); setForm(emptyForm); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await fetch('/api/compliance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, allowedCount: Number(form.allowedCount), startDate: form.startDate || null, endDate: form.endDate || null, note: form.note || null }) });
-    setForm({ approvalNumber: '', title: '', allowedCount: 1, startDate: todayString(), endDate: '', note: '' }); setShowForm(false); fetchApprovals();
+    setError('');
+    const payload = { ...form, allowedCount: Number(form.allowedCount), startDate: form.startDate || null, endDate: form.endDate || null, note: form.note || null };
+    const res = await fetch(editId === null ? '/api/compliance' : `/api/compliance/${editId}`, {
+      method: editId === null ? 'POST' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || t('common.processing'));
+      return;
+    }
+    closeForm();
+    fetchApprovals();
   };
 
-  const handleDelete = async (id: number) => { if (!confirm(t('common.confirmDelete'))) return; await fetch(`/api/compliance/${id}`, { method: 'DELETE' }); fetchApprovals(); };
+  const handleEdit = (a: Approval) => {
+    setEditId(a.id);
+    setForm({
+      approvalNumber: a.approvalNumber,
+      title: a.title,
+      allowedCount: a.allowedCount,
+      startDate: a.startDate ? a.startDate.slice(0, 10) : '',
+      endDate: a.endDate ? a.endDate.slice(0, 10) : '',
+      note: a.note ?? '',
+    });
+    setShowForm(true);
+  };
+
+  const handleDelete = async (a: Approval) => {
+    // 使用実績ごと消えるため、件数を示したうえで確認する
+    const warn = a._count.usages > 0 ? `\n\n${t('compliance.deleteWarning')}: ${a._count.usages}` : '';
+    if (!confirm(`${a.approvalNumber}\n${t('common.confirmDelete')}${warn}`)) return;
+    setError('');
+    const res = await fetch(`/api/compliance/${a.id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || t('common.processing'));
+      return;
+    }
+    fetchApprovals();
+  };
 
   return (
     <div>
-      <PageHeader title={t('compliance.title')} description={t('compliance.description')} action={isAdmin ? <button onClick={() => setShowForm(!showForm)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">{t('compliance.new')}</button> : undefined} />
-      {isAdmin && showForm && (
+      <PageHeader title={t('compliance.title')} description={t('compliance.description')} action={isAdmin ? <button onClick={() => { if (showForm) { closeForm(); } else { setEditId(null); setForm(emptyForm); setShowForm(true); } }} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm">{t('compliance.new')}</button> : undefined} />
+
+      {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+
+      {/* 新規作成は admin のみ。編集はこの承認書を変更できるユーザー（admin か担当者）。 */}
+      {showForm && (isAdmin || editId !== null) && (
         <form onSubmit={handleSubmit} className="bg-white p-4 rounded-lg shadow mb-6 grid grid-cols-2 gap-4">
           <div><label className="block text-sm font-medium mb-1">{t('compliance.approvalNumber')} *</label><input value={form.approvalNumber} onChange={e => setForm({...form, approvalNumber: e.target.value})} required className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
           <div><label className="block text-sm font-medium mb-1">{t('compliance.experimentTitle')} *</label><input value={form.title} onChange={e => setForm({...form, title: e.target.value})} required className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
           <div><label className="block text-sm font-medium mb-1">{t('compliance.allowedCount')} *</label><input type="number" min={1} value={form.allowedCount} onChange={e => setForm({...form, allowedCount: Number(e.target.value)})} required className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
           <div><label className="block text-sm font-medium mb-1">{t('compliance.startDate')}</label><input type="date" value={form.startDate} onChange={e => setForm({...form, startDate: e.target.value})} className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
           <div><label className="block text-sm font-medium mb-1">{t('compliance.endDate')}</label><input type="date" value={form.endDate} onChange={e => setForm({...form, endDate: e.target.value})} className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
-          <div className="col-span-2 flex gap-2"><button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">{t('common.save')}</button><button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 bg-gray-200 rounded-lg text-sm">{t('common.cancel')}</button></div>
+          <div className="col-span-2 flex gap-2"><button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">{t('common.save')}</button><button type="button" onClick={closeForm} className="px-4 py-2 bg-gray-200 rounded-lg text-sm">{t('common.cancel')}</button></div>
         </form>
       )}
       <div className="bg-white rounded-lg shadow overflow-hidden">
@@ -52,6 +103,7 @@ export default function CompliancePage() {
                 <th className="text-left px-4 py-3 font-medium whitespace-nowrap">{t('compliance.period')}</th>
                 <th className="text-left px-4 py-3 font-medium whitespace-nowrap">{t('compliance.usage')}</th>
                 <th className="text-left px-4 py-3 font-medium whitespace-nowrap">{t('common.status')}</th>
+                <th className="text-left px-4 py-3 font-medium whitespace-nowrap">{t('strains.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -76,10 +128,20 @@ export default function CompliancePage() {
                       {ratio >= 0.8 && ratio < 1 && <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">{t('compliance.remaining')}</span>}
                       {ratio < 0.8 && <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">OK</span>}
                     </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {a.canManage ? (
+                        <div className="flex gap-2">
+                          <button onClick={e => { e.stopPropagation(); handleEdit(a); }} className="text-indigo-600 hover:underline text-sm">{t('common.edit')}</button>
+                          <button onClick={e => { e.stopPropagation(); handleDelete(a); }} className="text-red-600 hover:underline text-sm">{t('common.delete')}</button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
-              {approvals.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-400">{t('compliance.noApprovals')}</td></tr>}
+              {approvals.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">{t('compliance.noApprovals')}</td></tr>}
             </tbody>
           </table>
         </div>

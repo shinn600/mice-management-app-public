@@ -25,13 +25,17 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     approval.usages = approval.usages.filter(u => allowed.includes(u.mouse.strainId));
   }
 
+  // 担当者を割り当てた承認書は、担当者と admin 以外には中身を見せない。
+  const canManage = await canManageApproval(Number(id));
+  if (!canManage) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+
   // canManage は画面の出し分け用。実際の可否はサーバ側で毎回判定しており、
   // この値を信用して認可しているわけではない。
   return NextResponse.json({
     ...approval,
     totalUsages,
     owners: approval.owners.map((o) => o.user),
-    canManage: await canManageApproval(Number(id)),
+    canManage,
   });
 }
 
@@ -45,15 +49,28 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   const body = await request.json();
-  const approval = await prisma.experimentApproval.update({
-    where: { id: Number(id) },
-    data: {
-      ...body,
-      startDate: body.startDate ? new Date(body.startDate) : null,
-      endDate: body.endDate ? new Date(body.endDate) : null,
-    },
-  });
-  return NextResponse.json(approval);
+  // body をそのまま data に展開すると、id やリレーションなど意図しない項目まで
+  // 更新できてしまうため、変更を許す項目だけを明示的に拾う。
+  const data: Record<string, unknown> = {};
+  if (typeof body.approvalNumber === 'string') data.approvalNumber = body.approvalNumber;
+  if (typeof body.title === 'string') data.title = body.title;
+  if (body.allowedCount !== undefined) {
+    const n = Number(body.allowedCount);
+    if (!Number.isInteger(n) || n < 1) {
+      return NextResponse.json({ error: '使用可能頭数は1以上の整数で指定してください' }, { status: 400 });
+    }
+    data.allowedCount = n;
+  }
+  if ('startDate' in body) data.startDate = body.startDate ? new Date(body.startDate) : null;
+  if ('endDate' in body) data.endDate = body.endDate ? new Date(body.endDate) : null;
+  if ('note' in body) data.note = body.note || null;
+
+  try {
+    const approval = await prisma.experimentApproval.update({ where: { id: Number(id) }, data });
+    return NextResponse.json(approval);
+  } catch {
+    return NextResponse.json({ error: 'この承認番号はすでに存在します' }, { status: 409 });
+  }
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { canAccessMouse, canAccessStrain } from '@/lib/strain-access';
 import { canUseCage } from '@/lib/cage-access';
+import { accessibleApprovalIds } from '@/lib/compliance-access';
 import { requireSession } from '@/lib/api-auth';
 
 async function resolveMouseId(param: string): Promise<number | null> {
@@ -48,7 +49,20 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     },
   });
   if (!mouse) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(mouse);
+
+  // 閲覧権限のない承認書の番号・内容を個体詳細から漏らさない。件数だけ残して、
+  // 「この個体には他にも使用実績がある」ことは分かるようにする（ケージ画面と同じ方針）。
+  const usageApprovalIds = mouse.complianceUsages.map(u => u.experimentApprovalId);
+  const accessible = await accessibleApprovalIds(usageApprovalIds);
+  const visibleUsages = accessible === null
+    ? mouse.complianceUsages
+    : mouse.complianceUsages.filter(u => accessible.has(u.experimentApprovalId));
+
+  return NextResponse.json({
+    ...mouse,
+    complianceUsages: visibleUsages,
+    hiddenUsageCount: mouse.complianceUsages.length - visibleUsages.length,
+  });
 }
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

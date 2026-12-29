@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { NextResponse } from 'next/server';
 import { getAllowedStrainIds } from '@/lib/strain-access';
 import { requireSession } from '@/lib/api-auth';
+import { accessibleApprovalIds } from '@/lib/compliance-access';
 
 export async function GET() {
   const denied = await requireSession();
@@ -41,7 +42,10 @@ export async function GET() {
     }),
   ]);
 
+  // 閲覧権限のない承認書のアラートをダッシュボード経由で漏らさないようにする。
+  const accessibleApprovals = await accessibleApprovalIds(approvals.map(a => a.id));
   const complianceAlerts = approvals
+    .filter(a => accessibleApprovals === null || accessibleApprovals.has(a.id))
     .filter(a => {
       const ratio = a._count.usages / a.allowedCount;
       return ratio >= 0.8;

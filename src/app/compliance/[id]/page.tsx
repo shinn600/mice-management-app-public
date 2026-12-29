@@ -24,10 +24,17 @@ export default function ComplianceDetailPage() {
   const [editingOwners, setEditingOwners] = useState(false);
   const [ownerDraft, setOwnerDraft] = useState<number[]>([]);
   const [error, setError] = useState('');
+  const [forbidden, setForbidden] = useState(false);
 
   const fetchApproval = async () => {
     const res = await fetch(`/api/compliance/${id}`);
-    if (res.ok) setApproval(await res.json());
+    if (res.ok) {
+      setApproval(await res.json());
+      setForbidden(false);
+    } else if (res.status === 403) {
+      // 担当者でないユーザーがURL直打ちで開いた場合
+      setForbidden(true);
+    }
   };
 
   useEffect(() => {
@@ -78,6 +85,7 @@ export default function ComplianceDetailPage() {
     setForm({ mouseId: '', usageDate: todayString(), purpose: '', note: '' }); setShowForm(false); fetchApproval();
   };
 
+  if (forbidden) return <div className="p-8 text-center text-slate-500">{t('compliance.noAccess')}</div>;
   if (!approval) return <div className="p-8 text-center text-slate-400">{t('common.loading')}</div>;
 
   const totalUsages = approval.totalUsages ?? approval.usages.length;
