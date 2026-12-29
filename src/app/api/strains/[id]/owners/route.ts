@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiError } from '@/lib/api-error';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import { canAccessStrain, getCurrentUserId } from '@/lib/strain-access';
-import { requireSession } from '@/lib/api-auth';
+import { requireSession, requireAdmin } from '@/lib/api-auth';
 
 async function ownerList(strainId: number) {
   const owners = await prisma.strainOwner.findMany({
@@ -27,17 +28,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json(await ownerList(strainId));
   } catch (e: any) {
     console.error('GET /api/strains/[id]/owners error:', e);
-    return NextResponse.json({ error: e?.message || 'Internal server error' }, { status: 500 });
+    return apiError(e, 'サーバー側で問題が発生しました', 500);
   }
 }
 
 // PUT /api/strains/[id]/owners — replace the owner list for this strain. Admin only.
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session || (session.user as any)?.role !== 'admin') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const denied = await requireAdmin();
+    if (denied) return denied;
 
     const { id } = await params;
     const strainId = Number(id);
@@ -56,7 +55,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json(await ownerList(strainId));
   } catch (e: any) {
     console.error('PUT /api/strains/[id]/owners error:', e);
-    return NextResponse.json({ error: e?.message || 'Internal server error' }, { status: 500 });
+    return apiError(e, 'サーバー側で問題が発生しました', 500);
   }
 }
 
@@ -96,6 +95,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json(await ownerList(strainId));
   } catch (e: any) {
     console.error('PATCH /api/strains/[id]/owners error:', e);
-    return NextResponse.json({ error: e?.message || 'Internal server error' }, { status: 500 });
+    return apiError(e, 'サーバー側で問題が発生しました', 500);
   }
 }

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { cageCreateSchema } from '@/lib/validators';
 import { requireSession } from '@/lib/api-auth';
@@ -30,6 +31,6 @@ export async function POST(request: NextRequest) {
     const cage = await prisma.cage.create({ data });
     return NextResponse.json(cage, { status: 201 });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Validation error' }, { status: 400 });
+    return apiError(error);
   }
 }

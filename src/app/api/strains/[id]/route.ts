@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { strainUpdateSchema } from '@/lib/validators';
 import { canAccessStrain } from '@/lib/strain-access';
@@ -31,7 +32,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const strain = await prisma.strain.update({ where: { id: Number(id) }, data });
     return NextResponse.json(strain);
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Validation error' }, { status: 400 });
+    return apiError(error);
   }
 }
 

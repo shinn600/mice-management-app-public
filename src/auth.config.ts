@@ -44,6 +44,9 @@ export const authConfig: NextAuthConfig = {
     },
   },
   providers: [],
-  session: { strategy: 'jwt' },
+  // 既定は30日（@auth/core の maxAge = 30 * 24 * 60 * 60）。盗まれたトークンが使える期間が
+  // 長すぎるため7日に短縮した。なお「削除・降格の即時反映」はこの値ではなく
+  // src/lib/api-auth.ts の毎回のDB照合で担保している（maxAge は二次的な防御）。
+  session: { strategy: 'jwt', maxAge: 7 * 24 * 60 * 60 },
   trustHost: true,
 };

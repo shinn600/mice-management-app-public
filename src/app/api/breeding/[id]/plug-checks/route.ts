@@ -1,11 +1,15 @@
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { plugCheckCreateSchema } from '@/lib/validators';
 import { auth } from '@/auth';
 import { canAccessMatingPair } from '@/lib/strain-access';
+import { requireSession } from '@/lib/api-auth';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const denied = await requireSession();
+    if (denied) return denied;
     const session = await auth();
     const createdBy = (session?.user as any)?.name ?? null;
     const { id } = await params;
@@ -23,6 +27,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     });
     return NextResponse.json(check, { status: 201 });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Validation error' }, { status: 400 });
+    return apiError(error);
   }
 }

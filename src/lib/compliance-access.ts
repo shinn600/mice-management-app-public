@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { auth } from '@/auth';
+import { isAdmin } from '@/lib/api-auth';
 import { getCurrentUserId } from '@/lib/strain-access';
 
 /**
@@ -25,11 +25,6 @@ import { getCurrentUserId } from '@/lib/strain-access';
 export function decideApprovalAccessible(ownerIds: number[], userId: number | null): boolean {
   if (ownerIds.length === 0) return true; // 担当者未設定 = 制限なし
   return userId !== null && ownerIds.includes(userId);
-}
-
-async function isAdmin(): Promise<boolean> {
-  const session = await auth();
-  return (session?.user as { role?: unknown } | undefined)?.role === 'admin';
 }
 
 /**

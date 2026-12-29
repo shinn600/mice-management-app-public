@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
+import { prisma } from '@/lib/prisma';
 
 /**
  * Server-side authentication gate for route handlers.
@@ -11,6 +12,14 @@ import { auth } from '@/auth';
  * workaround for every one of them is the same: enforce authorization in the route/page logic
  * instead of relying solely on middleware. These helpers make that the invariant — every route
  * handler that touches data calls one of them first, so a middleware bypass alone reaches nothing.
+ *
+ * セッション(JWT)だけを信じず、毎回DBでユーザーの在籍と現在のロールを確認する（N1対策）。
+ * JWT戦略ではログイン時の `role` とユーザーIDがトークンに焼き込まれ、既定で30日有効
+ * (`@auth/core` の `maxAge = 30 * 24 * 60 * 60`)。DBを見ないと次のことが起きる:
+ *   - 削除したアカウントが、手元のトークンが切れるまで使い続けられる（強制ログアウト不能）
+ *   - admin から降格したユーザーが、トークンが切れるまで admin のまま
+ * 照合は主キー1件の参照なので、SQLite 構成では無視できるコスト。
+ * middleware (`proxy.ts`) は Edge 実行で Prisma を使えないため、ここが唯一の正しい置き場所。
  *
  * They verify a concrete identity field rather than the mere existence of the session object.
  * When the Auth.js configuration errors, @auth/core answers the internal session request with
@@ -29,6 +38,26 @@ function sessionUser(session: unknown): SessionUser | null {
   return hasId ? user : null;
 }
 
+export type CurrentUser = { id: number; role: string };
+
+/**
+ * いま呼び出しているユーザーを、DBで裏取りしたうえで返す。
+ * セッションにIDが無い／IDが数値でない／そのユーザーがもうDBに居ない場合は null。
+ * 返す `role` は**DBの現在値**であって、トークンに焼き込まれた値ではない。
+ */
+export async function currentUser(): Promise<CurrentUser | null> {
+  const user = sessionUser(await auth());
+  if (!user) return null;
+  const id = Number(user.id);
+  if (!Number.isInteger(id)) return null;
+  return prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+}
+
+/** DBの現在のロールで admin かどうかを判定する。 */
+export async function isAdmin(): Promise<boolean> {
+  return (await currentUser())?.role === 'admin';
+}
+
 /**
  * Requires any signed-in user. Returns a 401 response to hand straight back, or null to proceed:
  *
@@ -36,8 +65,7 @@ function sessionUser(session: unknown): SessionUser | null {
  *   if (denied) return denied;
  */
 export async function requireSession(): Promise<NextResponse | null> {
-  const user = sessionUser(await auth());
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!(await currentUser())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   return null;
 }
 
@@ -46,8 +74,8 @@ export async function requireSession(): Promise<NextResponse | null> {
  * signed in without the role, or null to proceed.
  */
 export async function requireAdmin(): Promise<NextResponse | null> {
-  const user = sessionUser(await auth());
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  if (user.role !== 'admin') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  const me = await currentUser();
+  if (!me) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (me.role !== 'admin') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   return null;
 }

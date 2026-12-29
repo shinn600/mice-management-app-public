@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireAdmin, isAdmin } from '@/lib/api-auth';
 
 // AppSetting keys that hold secrets — never echoed back to the client as-is.
 const SECRET_KEYS = ['smtpPass'];
@@ -12,17 +13,16 @@ const ADMIN_ONLY_KEYS = ['smtpUser'];
 const CASCADE_DELETE_KEYS: Record<string, string[]> = { smtpUser: ['smtpPass'] };
 
 export async function GET() {
-  const session = await auth();
-  const isAdmin = (session?.user as any)?.role === 'admin';
+  const admin = await isAdmin();
 
   const settings = await prisma.appSetting.findMany();
   const obj: Record<string, string | boolean> = {};
   for (const s of settings) {
     if (SECRET_KEYS.includes(s.key)) continue;
-    if (ADMIN_ONLY_KEYS.includes(s.key) && !isAdmin) continue;
+    if (ADMIN_ONLY_KEYS.includes(s.key) && !admin) continue;
     obj[s.key] = s.value;
   }
-  if (isAdmin) {
+  if (admin) {
     const pass = settings.find(s => s.key === 'smtpPass');
     obj.smtpConfigured = !!pass?.value;
   }
@@ -30,10 +30,8 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
-  const session = await auth();
-  if ((session?.user as any)?.role !== 'admin') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
 
   try {
     const body = await request.json();
@@ -71,6 +69,6 @@ export async function PUT(request: NextRequest) {
     }
     return NextResponse.json(results);
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return apiError(error);
   }
 }

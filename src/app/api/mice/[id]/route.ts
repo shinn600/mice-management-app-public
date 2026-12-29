@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { canAccessMouse, canAccessStrain } from '@/lib/strain-access';
 import { canUseCage } from '@/lib/cage-access';
@@ -108,7 +109,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     });
     return NextResponse.json(mouse);
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Error' }, { status: 400 });
+    return apiError(error);
   }
 }
 

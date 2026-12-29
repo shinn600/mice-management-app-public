@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { auth } from '@/auth';
 import { getCurrentUserId } from '@/lib/strain-access';
+import { requireSession } from '@/lib/api-auth';
 
 // Self-service profile endpoint — operates on the caller's own account only (no admin gate),
 // unlike /api/users/[id] which is admin-managed. Currently just the email address used for
@@ -18,8 +18,8 @@ async function getCurrentUser() {
 }
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const denied = await requireSession();
+  if (denied) return denied;
 
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
@@ -28,8 +28,8 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const denied = await requireSession();
+  if (denied) return denied;
 
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });

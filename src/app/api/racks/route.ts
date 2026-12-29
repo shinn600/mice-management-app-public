@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { rackCreateSchema } from '@/lib/validators';
 import { requireSession, requireAdmin } from '@/lib/api-auth';
@@ -25,6 +26,6 @@ export async function POST(request: NextRequest) {
     const rack = await prisma.rack.create({ data });
     return NextResponse.json(rack, { status: 201 });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Validation error' }, { status: 400 });
+    return apiError(error);
   }
 }

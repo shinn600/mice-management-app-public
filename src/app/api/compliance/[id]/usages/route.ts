@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { canAccessMouse } from '@/lib/strain-access';
 import { canManageApproval } from '@/lib/compliance-access';
@@ -27,6 +28,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     });
     return NextResponse.json(usage, { status: 201 });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Error' }, { status: 400 });
+    return apiError(error);
   }
 }

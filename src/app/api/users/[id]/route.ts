@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { auth } from '@/auth';
 import { passwordSchema } from '@/lib/validators';
 import { getCurrentUserId } from '@/lib/strain-access';
+import { requireAdmin } from '@/lib/api-auth';
 
 // 管理者が0人になると復旧できない（/setup はユーザー数0のときしか動かない）ため、
 // 最後の管理者の削除・降格を拒否する。
@@ -14,10 +14,8 @@ async function wouldRemoveLastAdmin(targetId: number): Promise<boolean> {
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth();
-  if (!session || (session.user as any)?.role !== 'admin') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const { id } = await params;
   const targetId = Number(id);
 
@@ -43,10 +41,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth();
-  if (!session || (session.user as any)?.role !== 'admin') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const { id } = await params;
   const body = await req.json();
   const { password, name, role } = body;

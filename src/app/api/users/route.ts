@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
+import { currentUser, isAdmin } from '@/lib/api-auth';
 import { passwordSchema } from '@/lib/validators';
 
 export async function GET() {
@@ -17,7 +18,9 @@ export async function GET() {
   // 渡すと、管理者アカウントを名指しした総当たり（リバースブルートフォース）の標的リストに
   // そのまま使えてしまう。呼び出し元（/settings・/strains）はいずれも UI 側で admin のときしか
   // 叩かないため、この制限で既存の画面が壊れることはない。
-  if ((session.user as any)?.role !== 'admin') {
+  // ロールはトークンの値ではなくDBの現在値で判定する（降格を即時反映。N1対策）
+  const me = await currentUser();
+  if (me?.role !== 'admin') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
@@ -37,7 +40,7 @@ export async function POST(req: NextRequest) {
   // 初回セットアップ（ユーザーゼロ）の場合は認証不要
   const count = await prisma.user.count();
   if (count > 0) {
-    if (!session || (session.user as any)?.role !== 'admin') {
+    if (!(await isAdmin())) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
   }

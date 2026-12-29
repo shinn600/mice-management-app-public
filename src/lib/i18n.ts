@@ -247,6 +247,7 @@ export const translations = {
   // Pedigree
   'pedigree.title': { ja: '系統樹', en: 'Pedigree Tree' },
   'pedigree.noAncestors': { ja: '祖先データなし', en: 'No ancestor data' },
+  'pedigree.restricted': { ja: '非公開', en: 'Restricted' },
 
   // Filters
   'filter.hideEnded': { ja: '終了を非表示', en: 'Hide ended' },

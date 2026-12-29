@@ -1,15 +1,13 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { boardCommentCreateSchema } from '@/lib/validators';
-import { auth } from '@/auth';
 import { sendBoardNotification } from '@/lib/mailer';
 import { getCurrentUserId } from '@/lib/strain-access';
+import { requireSession } from '@/lib/api-auth';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = await requireSession();
+  if (denied) return denied;
 
   const { id } = await params;
   const postId = Number(id);

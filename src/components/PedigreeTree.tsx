@@ -15,12 +15,23 @@ interface PedigreeNode {
   genotype: string | null;
   father: PedigreeNode | null;
   mother: PedigreeNode | null;
+  restricted?: boolean;
 }
 
 function AncestorCard({ node, isRoot }: { node: PedigreeNode; isRoot?: boolean }) {
+  const { t } = useLanguage();
   const sexIcon = node.sex === 'M' ? '♂' : '♀';
   const borderColor = node.sex === 'M' ? 'border-blue-300' : 'border-pink-300';
   const bgColor = isRoot ? 'bg-indigo-50' : 'bg-white';
+
+  // アクセス権のない系統の祖先。詳細ページへは飛べないのでリンクにしない。
+  if (node.restricted) {
+    return (
+      <div className="block px-2 py-1.5 rounded border-2 border-dashed border-slate-300 bg-slate-50 text-center min-w-[80px]">
+        <div className="text-xs font-bold text-slate-400">{sexIcon} {t('pedigree.restricted')}</div>
+      </div>
+    );
+  }
 
   return (
     <Link

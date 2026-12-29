@@ -33,24 +33,19 @@ export async function getCurrentUserId(): Promise<number | null> {
  * - regular users with assignments: returns the assigned strain ID array
  */
 export async function getAllowedStrainIds(): Promise<number[] | null> {
-  const session = await auth();
-  if (!session?.user) return [];
+  // 以前はセッションの表示名で findFirst していたが、User.name には一意制約が無いため、
+  // 同じ表示名のユーザーが2人いると**他人の系統アクセス権を引き継いで**しまっていた。IDで引く。
+  // ロールもトークンの値ではなくDBの現在値を見る（降格を即時反映するため。N1対策）。
+  const userId = await getCurrentUserId();
+  if (userId === null) return [];
 
-  const role = (session.user as any).role;
-  if (role === 'admin') return null; // null = unrestricted
-
-  // Find user by name (which is username or display name stored in token)
-  const user = await prisma.user.findFirst({
-    where: {
-      OR: [
-        { name: (session.user as any).name },
-        { username: (session.user as any).name },
-      ],
-    },
-    include: { allowedStrains: { select: { strainId: true } } },
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, allowedStrains: { select: { strainId: true } } },
   });
 
   if (!user) return [];
+  if (user.role === 'admin') return null; // null = unrestricted
   return user.allowedStrains.map((us) => us.strainId);
 }
 

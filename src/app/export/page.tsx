@@ -6,6 +6,22 @@ import { useLanguage } from '@/components/LanguageContext';
 
 interface Strain { id: number; name: string; }
 
+// CSV セルの組み立て（N3 対策）。
+//
+// 1) 引用符の二重化：値に含まれる " を "" にしないと囲みが途中で閉じ、列やレコードを
+//    注入できてしまう（例: 遺伝子型に `a","=1+1` と入れると列がずれる）。
+// 2) 数式の無害化：Excel / Google スプレッドシートは = + - @ タブ CR で始まるセルを
+//    数式として評価する。ここに出力する マウスID・系統名・ケージ名・遺伝子型 はいずれも
+//    利用者が自由に入力できる値なので、=HYPERLINK(...) のような式を仕込めてしまう。
+//    先頭に ' を付けて文字列として扱わせる。
+//
+// なお .xlsx 側は exceljs が文字列として書き出す（数式タグを生成しない）ため対処は不要。
+function csvCell(value: unknown): string {
+  const text = value == null ? '' : String(value);
+  const neutralized = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
 export default function ExportPage() {
   const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
@@ -42,7 +58,7 @@ export default function ExportPage() {
         m.mother?.mouseCode || '',
         m.genotypingRecords?.map((g: any) => g.genotypeLabel).join('; ') || '',
       ]);
-      const csv = [headers.join(','), ...rows.map((r: string[]) => r.map(c => `"${c}"`).join(','))].join('\n');
+      const csv = [headers.map(csvCell).join(','), ...rows.map((r: string[]) => r.map(csvCell).join(','))].join('\r\n');
       const bom = '\uFEFF';
       const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
