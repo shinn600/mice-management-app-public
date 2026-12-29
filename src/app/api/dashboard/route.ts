@@ -11,6 +11,15 @@ export async function GET() {
   const allowedIds = await getAllowedStrainIds();
   const strainWhere = allowedIds === null ? {} : { id: { in: allowedIds } };
   const mouseWhere = allowedIds === null ? {} : { strainId: { in: allowedIds } };
+  // ダッシュボードには他グループのケージを出さない。自分の許可系統のマウスが入っている
+  // ケージと、空のケージ（誰のものでもなく誰でも使える）だけを対象にする。
+  const cageWhere = allowedIds === null
+    ? {}
+    : { OR: [{ mice: { some: { strainId: { in: allowedIds } } } }, { mice: { none: {} } }] };
+  // 離乳アラートも、交配ペアの雄の系統でアクセス権を判定する（activePairs と同じ基準）。
+  const litterWhere = allowedIds === null
+    ? {}
+    : { matingPair: { male: { strainId: { in: allowedIds } } } };
 
   const [
     totalMice,
@@ -26,7 +35,7 @@ export async function GET() {
     prisma.mouse.count({ where: { status: 'alive', ...mouseWhere } }),
     prisma.strain.count({ where: strainWhere }),
     prisma.matingPair.count({ where: { isActive: true, male: { ...mouseWhere } } }),
-    prisma.cage.count(),
+    prisma.cage.count({ where: cageWhere }),
     prisma.mouse.findMany({
       where: mouseWhere,
       take: 5,
@@ -61,6 +70,7 @@ export async function GET() {
 
   // Find cages that are at or over capacity
   const cagesOverCapacity = await prisma.cage.findMany({
+    where: cageWhere,
     include: { _count: { select: { mice: true } } },
   });
   const cageAlerts = cagesOverCapacity
@@ -75,6 +85,7 @@ export async function GET() {
     where: {
       weaningDate: null,
       birthDate: { lte: weaningThreshold },
+      ...litterWhere,
     },
     include: { matingPair: { include: { male: { include: { strain: true } } } } },
   });
