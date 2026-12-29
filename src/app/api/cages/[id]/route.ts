@@ -4,6 +4,8 @@ import { getAllowedStrainIds } from '@/lib/strain-access';
 import { requireSession } from '@/lib/api-auth';
 import { canUseCage } from '@/lib/cage-access';
 import { accessibleApprovalIds } from '@/lib/compliance-access';
+import { cageUpdateSchema } from '@/lib/validators';
+import { apiError } from '@/lib/api-error';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireSession();
@@ -50,9 +52,16 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (!(await canUseCage(Number(id)))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
-  const body = await request.json();
-  const cage = await prisma.cage.update({ where: { id: Number(id) }, data: body });
-  return NextResponse.json(cage);
+  try {
+    // ボディをそのまま data に渡さない。canUseCage() はこのケージを操作してよいかしか見ないため、
+    // mice: { connect: ... } のようなネスト書き込みを許すと、アクセス権のないマウスを
+    // このケージへ引き込めてしまう（系統・承認書のアクセス制御を迂回する）。
+    const data = cageUpdateSchema.parse(await request.json());
+    const cage = await prisma.cage.update({ where: { id: Number(id) }, data });
+    return NextResponse.json(cage);
+  } catch (error) {
+    return apiError(error);
+  }
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

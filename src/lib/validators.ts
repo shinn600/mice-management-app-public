@@ -89,6 +89,17 @@ export const rackCreateSchema = z.object({
   location: z.string().optional().nullable(),
 });
 
+// 更新スキーマ。PUT で受け取ったボディをそのまま Prisma の data に渡すと、スキーマ上の
+// 任意のフィールドに加えて **リレーションのネスト書き込み**（mice: { connect: ... } など）まで
+// 通ってしまい、アクセス権のないマウスを自分のケージへ移動できる。許可する項目を明示する。
+// .partial() は .default() を外さない。cageCreateSchema の maxCapacity は .default(5) なので、
+// そのまま部分更新に使うと maxCapacity を含まないリクエストが**収容数を勝手に5へ戻す**。
+// 更新では既定値を持たない形に上書きする。
+export const cageUpdateSchema = cageCreateSchema.partial().extend({
+  maxCapacity: z.number().int().min(1, '最大収容数は1以上で入力してください').optional(),
+});
+export const rackUpdateSchema = rackCreateSchema.partial();
+
 export const experimentApprovalCreateSchema = z.object({
   approvalNumber: z.string().min(1, '承認番号は必須です'),
   title: z.string().min(1, '実験タイトルは必須です'),

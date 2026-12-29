@@ -37,11 +37,19 @@ const csp = [
 ].join('; ');
 
 const nextConfig: NextConfig = {
+  // 既定で付く `X-Powered-By: Next.js` を止める。攻撃者に「どのフレームワークの、
+  // どの系統の脆弱性を試せばよいか」を無料で教える必要はない。
+  poweredByHeader: false,
   async headers() {
     return [
       {
         source: '/:path*',
-        headers: [{ key: 'Content-Security-Policy', value: csp }],
+        headers: [
+          { key: 'Content-Security-Policy', value: csp },
+          // 使っていないブラウザ機能は明示的に閉じておく。万一XSSが成立しても、
+          // カメラ・マイク・位置情報の取得までは到達させない。
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
+        ],
       },
     ];
   },
