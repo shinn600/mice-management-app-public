@@ -1,23 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
+import { getCurrentUserId } from '@/lib/strain-access';
 
 // Self-service profile endpoint — operates on the caller's own account only (no admin gate),
 // unlike /api/users/[id] which is admin-managed. Currently just the email address used for
 // due-date reminder notifications (see src/lib/due-date-reminders.ts).
 
-async function getCurrentUser(sessionUserName: string | null | undefined) {
-  if (!sessionUserName) return null;
-  return prisma.user.findFirst({
-    where: { OR: [{ name: sessionUserName }, { username: sessionUserName }] },
-  });
+// 呼び出し元の本人を特定する。表示名 User.name には一意制約がないため、表示名での
+// findFirst は同名ユーザーがいると別人を返し得る（＝他人のメールアドレスを書き換えられる）。
+// getCurrentUserId() はセッションのIDを優先し、ID が無い古いセッションでは名前で引いた
+// 結果が1件のときだけ採用する（複数一致なら null を返す fail-closed）。
+async function getCurrentUser() {
+  const userId = await getCurrentUserId();
+  if (userId === null) return null;
+  return prisma.user.findUnique({ where: { id: userId } });
 }
 
 export async function GET() {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const user = await getCurrentUser(session.user.name);
+  const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
   return NextResponse.json({ id: user.id, username: user.username, name: user.name, email: user.email });
@@ -27,7 +31,7 @@ export async function PUT(request: NextRequest) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const user = await getCurrentUser(session.user.name);
+  const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
   const body = await request.json();

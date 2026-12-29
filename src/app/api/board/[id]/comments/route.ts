@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { boardCommentCreateSchema } from '@/lib/validators';
 import { auth } from '@/auth';
 import { sendBoardNotification } from '@/lib/mailer';
+import { getCurrentUserId } from '@/lib/strain-access';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
@@ -16,8 +17,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const post = await prisma.boardPost.findUnique({ where: { id: postId } });
   if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
 
-  const user = await prisma.user.findFirst({ where: { name: session.user.name ?? undefined } });
-  if (!user) return NextResponse.json({ error: 'User not found' }, { status: 400 });
+  // 他人名義のコメントにならないよう、表示名ではなくIDで特定する。
+  const userId = await getCurrentUserId();
+  if (userId === null) return NextResponse.json({ error: 'User not found' }, { status: 400 });
 
   try {
     const body = await request.json();
@@ -27,7 +29,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       data: {
         postId,
         body: data.body,
-        authorId: user.id,
+        authorId: userId,
         statusChange: data.statusChange ?? null,
       },
       include: { author: { select: { id: true, name: true, username: true } } },

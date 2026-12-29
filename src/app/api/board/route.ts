@@ -4,6 +4,7 @@ import { boardPostCreateSchema } from '@/lib/validators';
 import { auth } from '@/auth';
 import { sendBoardNotification } from '@/lib/mailer';
 import { requireSession } from '@/lib/api-auth';
+import { getCurrentUserId } from '@/lib/strain-access';
 
 export async function GET(request: NextRequest) {
   const denied = await requireSession();
@@ -48,15 +49,14 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = boardPostCreateSchema.parse(body);
 
-    const user = await prisma.user.findFirst({
-      where: { name: session.user.name ?? undefined },
-    });
-    if (!user) {
+    // 表示名で引くと同名ユーザーがいたときに他人名義の投稿になり得るため、IDで特定する。
+    const userId = await getCurrentUserId();
+    if (userId === null) {
       return NextResponse.json({ error: 'User not found' }, { status: 400 });
     }
 
     const post = await prisma.boardPost.create({
-      data: { ...data, authorId: user.id },
+      data: { ...data, authorId: userId },
       include: {
         author: { select: { id: true, name: true, username: true } },
         _count: { select: { comments: true } },

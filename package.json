@@ -12,7 +12,7 @@
   "dependencies": {
     "@libsql/client": "^0.17.0",
     "@prisma/adapter-libsql": "^7.4.0",
-    "@prisma/client": "^7.3.0",
+    "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
     "exceljs": "^4.4.0",
     "html-to-image": "^1.11.13",
@@ -20,21 +20,19 @@
     "jspdf": "^4.2.1",
     "next": "^16.5.3",
     "next-auth": "^5.0.0-beta.32",
-    "nodemailer": "^9.0.5",
-    "papaparse": "^5.5.3",
-    "prisma": "^7.3.0",
+    "nodemailer": "^11.4.1",
+    "prisma": "^7.10.1",
     "qrcode": "^1.5.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-qr-code": "^2.0.18",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.1",
-    "@types/papaparse": "^5.5.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

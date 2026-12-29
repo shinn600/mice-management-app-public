@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { boardPostUpdateSchema } from '@/lib/validators';
 import { auth } from '@/auth';
 import { requireSession } from '@/lib/api-auth';
+import { getCurrentUserId } from '@/lib/strain-access';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireSession();
@@ -33,14 +34,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const post = await prisma.boardPost.findUnique({ where: { id: Number(id) }, include: { author: true } });
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const user = await prisma.user.findFirst({ where: { name: session.user.name ?? undefined } });
-  if (!user) return NextResponse.json({ error: 'User not found' }, { status: 400 });
+  // 投稿者本人かどうかの判定なので、表示名ではなくIDで特定する（同名ユーザー対策）。
+  const userId = await getCurrentUserId();
+  if (userId === null) return NextResponse.json({ error: 'User not found' }, { status: 400 });
 
   // Only author can edit title/body/category/priority. Status and pinned can be changed by anyone.
   const body = await request.json();
   const data = boardPostUpdateSchema.parse(body);
 
-  if ((data.title || data.body || data.category || data.priority !== undefined) && user.id !== post.authorId) {
+  if ((data.title || data.body || data.category || data.priority !== undefined) && userId !== post.authorId) {
     return NextResponse.json({ error: 'Only the author can edit this post' }, { status: 403 });
   }
 
@@ -66,8 +68,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const post = await prisma.boardPost.findUnique({ where: { id: Number(id) }, include: { author: true } });
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const user = await prisma.user.findFirst({ where: { name: session.user.name ?? undefined } });
-  if (!user || user.id !== post.authorId) {
+  // 他人の投稿を消せてしまわないよう、表示名ではなくIDで本人確認する。
+  const userId = await getCurrentUserId();
+  if (userId === null || userId !== post.authorId) {
     return NextResponse.json({ error: 'Only the author can delete this post' }, { status: 403 });
   }
 
