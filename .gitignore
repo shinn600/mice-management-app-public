@@ -13,6 +13,11 @@ node_modules
 .next
 out
 
+# next dev が生成・書き戻すエージェント向け指示ファイル
+# (node_modules/next/dist/server/lib/generate-agent-files.js が書く)
+# 内容が Next のバージョンごとに変わるため、追跡すると無意味な差分が出る
+/AGENTS.md
+
 # Database files (local)
 *.db
 *.db-shm
