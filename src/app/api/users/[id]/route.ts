@@ -28,6 +28,26 @@ function userConflict(error: unknown): NextResponse | null {
   return NextResponse.json({ error: 'すでに同じ値が登録されています' }, { status: 409 });
 }
 
+/**
+ * 削除を妨げる「残存データ」の内訳を返す。無ければ null。
+ *
+ * User を参照する外部キーのうち、UserStrain / StrainOwner / ComplianceOwner は ON DELETE CASCADE
+ * なので一緒に消える。一方 BoardPost.authorId と BoardComment.authorId は **ON DELETE RESTRICT**
+ * で、投稿履歴のあるユーザーを消そうとすると外部キー違反になる。
+ * （掲示板は「誰が書いたか」が残らないと記録として成り立たないため、この設計は意図どおり。）
+ */
+async function blockingBoardContent(userId: number): Promise<string | null> {
+  const [posts, comments] = await Promise.all([
+    prisma.boardPost.count({ where: { authorId: userId } }),
+    prisma.boardComment.count({ where: { authorId: userId } }),
+  ]);
+  if (posts === 0 && comments === 0) return null;
+  const parts: string[] = [];
+  if (posts > 0) parts.push(`投稿${posts}件`);
+  if (comments > 0) parts.push(`コメント${comments}件`);
+  return parts.join('・');
+}
+
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin();
   if (denied) return denied;
@@ -47,10 +67,33 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: '最後の管理者は削除できません' }, { status: 400 });
   }
 
+  // 掲示板に投稿履歴があると外部キー(RESTRICT)で削除できない。以前は例外をまとめて握り潰し
+  // 「User not found」404 を返していたため、管理者には「そんなユーザーは居ない」と誤って
+  // 伝わり、消えていないことに気づけなかった（A4）。理由と代替手段を明示して 409 を返す。
+  const blocking = await blockingBoardContent(targetId);
+  if (blocking) {
+    return NextResponse.json(
+      {
+        error: `このユーザーには掲示板の${blocking}が残っているため、削除できません。`
+          + '投稿の記録を残したまま利用を停止するには、パスワードを変更したうえで一般ユーザーに降格してください。',
+      },
+      { status: 409 },
+    );
+  }
+
   try {
     await prisma.user.delete({ where: { id: targetId } });
-  } catch {
-    return NextResponse.json({ error: 'User not found' }, { status: 404 });
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    // P2025: 対象が存在しない。P2003: 上の事前チェックで拾えなかった参照が残っている。
+    if (code === 'P2025') return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    if (code === 'P2003') {
+      return NextResponse.json(
+        { error: 'このユーザーに紐づくデータが残っているため、削除できません。' },
+        { status: 409 },
+      );
+    }
+    return apiError(error, 'ユーザーを削除できませんでした', 500);
   }
   return NextResponse.json({ ok: true });
 }

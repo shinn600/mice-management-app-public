@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin, isAdmin } from '@/lib/api-auth';
+import { requireAdmin, currentUser } from '@/lib/api-auth';
 
 // AppSetting keys that hold secrets — never echoed back to the client as-is.
 const SECRET_KEYS = ['smtpPass'];
@@ -13,7 +13,12 @@ const ADMIN_ONLY_KEYS = ['smtpUser'];
 const CASCADE_DELETE_KEYS: Record<string, string[]> = { smtpUser: ['smtpPass'] };
 
 export async function GET() {
-  const admin = await isAdmin();
+  // middleware だけをゲートにしない（api-auth.ts 冒頭の不変条件）。以前はロールで
+  // 出し分けるだけで未ログインを**拒否していなかった**ため、middleware を迂回されると
+  // 通知先アドレスなどが読めてしまっていた（A2）。DBで在籍を確認してから応答する。
+  const me = await currentUser();
+  if (!me) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const admin = me.role === 'admin';
 
   const settings = await prisma.appSetting.findMany();
   const obj: Record<string, string | boolean> = {};

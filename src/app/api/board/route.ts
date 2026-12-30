@@ -1,10 +1,8 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { boardPostCreateSchema } from '@/lib/validators';
-import { auth } from '@/auth';
 import { sendBoardNotification } from '@/lib/mailer';
-import { requireSession } from '@/lib/api-auth';
-import { getCurrentUserId } from '@/lib/strain-access';
+import { requireSession, currentUser } from '@/lib/api-auth';
 
 export async function GET(request: NextRequest) {
   const denied = await requireSession();
@@ -40,8 +38,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
+  // セッションの存在だけを見ていたため、削除済みアカウントのトークンでも通っていた（A3）。
+  // currentUser() はDBで在籍を確認したうえでIDを返す。表示名で引くと同名ユーザーがいたときに
+  // 他人名義の投稿になり得るため、投稿者の特定にもこのIDを使う。
+  const me = await currentUser();
+  if (!me) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -49,14 +50,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = boardPostCreateSchema.parse(body);
 
-    // 表示名で引くと同名ユーザーがいたときに他人名義の投稿になり得るため、IDで特定する。
-    const userId = await getCurrentUserId();
-    if (userId === null) {
-      return NextResponse.json({ error: 'User not found' }, { status: 400 });
-    }
-
     const post = await prisma.boardPost.create({
-      data: { ...data, authorId: userId },
+      data: { ...data, authorId: me.id },
       include: {
         author: { select: { id: true, name: true, username: true } },
         _count: { select: { comments: true } },
