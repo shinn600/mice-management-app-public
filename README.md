@@ -34,7 +34,8 @@
 
 ## セットアップ
 
-前提：Node.js v18 以上
+前提：Node.js v20.19 以上（Prisma 7 が `^20.19 || ^22.12 || >=24.0` を要求するため）。
+新しく用意するなら、そのとき Active LTS のバージョンを選ぶ。
 
 ```bash
 # 1. 依存パッケージのインストール
@@ -85,7 +86,7 @@ npm run dev
 研究室で常時アクセスできるようにするため、Oracle Cloud の Always Free 枠（無料・時間制限なし）に
 デプロイした構成例です。SQLite を使っているのでデータベースサーバーは不要で、1台の VM で完結します。
 
-**構成**：Ubuntu + Node.js 20 + PM2（プロセス常駐）+ Nginx（リバースプロキシ）+ DuckDNS + Let's Encrypt
+**構成**：Ubuntu + Node.js 26（LTS）+ PM2（プロセス常駐）+ Nginx（リバースプロキシ）+ DuckDNS + Let's Encrypt
 
 > Oracle Cloud のコンソール画面は更新されることがあります。以下は「何をするか」を示したもので、
 > 画面上の項目名は実際の表示に読み替えてください。
@@ -143,8 +144,8 @@ sudo netfilter-persistent save
 ### 3. サーバー側のセットアップ
 
 ```bash
-# Node.js 20 LTS
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# Node.js（Active LTS を選ぶ。下の 26 は 2026年12月時点の Active LTS）
+curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
 sudo apt install -y nodejs
 
 # PM2（プロセスを常駐させ、再起動後も自動で立ち上げる）
@@ -153,6 +154,16 @@ sudo npm install -g pm2
 # Nginx
 sudo apt install -y nginx
 ```
+
+> **Node のバージョンは放置せず、EOL より前に入れ替える。** アプリ側をどれだけ固めても、
+> ランタイム自体の脆弱性は修正が提供されなければ塞げない。各バージョンの EOL は
+> [nodejs/Release](https://github.com/nodejs/Release) で確認できる（v22 は 2027-04-30、
+> v24 は 2028-04-30、v26 は 2029-04-30）。
+> 入れ替えは「NodeSource のリポジトリ定義を新しいメジャーに書き換える → `apt install nodejs`
+> → `npm ci` → `npx prisma generate` → `npm run build` → `pm2 update`（デーモン自体を新しい Node で
+> 起動し直す）→ `pm2 restart` → `pm2 save`」の順。`pm2 update` を忘れると PM2 デーモンが
+> 古い Node のまま残る。所要は数分で、`npm ci` 中はアプリを停止しておく（`node_modules` を
+> 作り直すため、稼働したままだと遅延読み込みに失敗しうる）。
 
 ### 4. ドメインと HTTPS
 
