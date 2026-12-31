@@ -6,9 +6,10 @@ import PageHeader from '@/components/PageHeader';
 import { formatDate, todayString } from '@/lib/date-utils';
 import { useLanguage } from '@/components/LanguageContext';
 
-// canManage: この承認書を変更・削除できるか（API が算出）。閲覧できる＝変更できる、という
-// 対応にしてあるため実質つねに true だが、将来既定を変えても UI が追従するよう受け取っておく。
-interface Approval { id: number; approvalNumber: string; title: string; allowedCount: number; startDate: string | null; endDate: string | null; note: string | null; canManage: boolean; _count: { usages: number }; }
+// canManage: 使用実績を記録できるか（閲覧できる＝記録できる、で実質つねに true）。
+// canEdit  : 承認書レコード自体を変更・削除できるか。担当者未設定の承認書は admin のみ
+//            なので canManage とは一致しない。編集・削除ボタンはこちらで出し分ける。
+interface Approval { id: number; approvalNumber: string; title: string; allowedCount: number; startDate: string | null; endDate: string | null; note: string | null; canManage: boolean; canEdit: boolean; _count: { usages: number }; }
 
 export default function CompliancePage() {
   const { t } = useLanguage();
@@ -129,7 +130,7 @@ export default function CompliancePage() {
                       {ratio < 0.8 && <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">OK</span>}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      {a.canManage ? (
+                      {a.canEdit ? (
                         <div className="flex gap-2">
                           <button onClick={e => { e.stopPropagation(); handleEdit(a); }} className="text-indigo-600 hover:underline text-sm">{t('common.edit')}</button>
                           <button onClick={e => { e.stopPropagation(); handleDelete(a); }} className="text-red-600 hover:underline text-sm">{t('common.delete')}</button>

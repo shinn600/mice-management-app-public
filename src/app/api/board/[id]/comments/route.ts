@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { boardCommentCreateSchema } from '@/lib/validators';
 import { sendBoardNotification } from '@/lib/mailer';
@@ -56,7 +57,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     return NextResponse.json(comment, { status: 201 });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Validation error';
-    return NextResponse.json({ error: message }, { status: 400 });
+    // 以前は error.message をそのまま返していた（N5 で他ルートを apiError に寄せた際の
+    // 取りこぼし）。この try には Prisma 呼び出しも入っているため、DB例外が起きると
+    // サーバーの絶対パスやクエリ断片まで利用者に見えた。zod の検証エラーだけを見せ、
+    // それ以外は固定文言にしてサーバーログへ送る（G3）。
+    return apiError(error);
   }
 }

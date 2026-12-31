@@ -12,8 +12,10 @@ import { mouseUrl } from '@/lib/utils';
 export default function ComplianceDetailPage() {
   const { t } = useLanguage();
   const { id } = useParams();
-  // 担当者の割り当ては admin のみ。担当者がいる承認書は、admin とその担当者だけが
-  // 編集と使用実績の記録を行える（approval.canManage をサーバが算出して返す）。
+  // 担当者の割り当ては admin のみ。
+  // approval.canManage … 使用実績を記録できるか（担当者未設定＝全員可）。下の追加ボタン用。
+  // approval.canEdit   … 承認書レコード自体を変更・削除できるか（担当者未設定＝admin のみ）。
+  // この画面に編集・削除ボタンは無いので canEdit は使っていないが、一覧側では出し分けている。
   const { data: session } = useSession();
   const isAdmin = (session?.user as any)?.role === 'admin';
   const [approval, setApproval] = useState<any>(null);

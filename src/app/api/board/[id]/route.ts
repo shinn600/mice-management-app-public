@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { boardPostUpdateSchema } from '@/lib/validators';
 import { requireSession, currentUser } from '@/lib/api-auth';
@@ -45,23 +46,29 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   // Only author can edit title/body/category/priority. Status and pinned can be changed by anyone.
-  const body = await request.json();
-  const data = boardPostUpdateSchema.parse(body);
+  // request.json() と parse() が素通しだったため、壊れた本文を送ると例外がそのまま外へ出て
+  // 500 になっていた。兄弟ルートと同じく apiError に寄せる（G3 と同種）。
+  try {
+    const body = await request.json();
+    const data = boardPostUpdateSchema.parse(body);
 
-  if ((data.title || data.body || data.category || data.priority !== undefined) && me.id !== post.authorId) {
-    return NextResponse.json({ error: 'Only the author can edit this post' }, { status: 403 });
+    if ((data.title || data.body || data.category || data.priority !== undefined) && me.id !== post.authorId) {
+      return NextResponse.json({ error: 'Only the author can edit this post' }, { status: 403 });
+    }
+
+    const updated = await prisma.boardPost.update({
+      where: { id: Number(id) },
+      data,
+      include: {
+        author: { select: { id: true, name: true, username: true } },
+        _count: { select: { comments: true } },
+      },
+    });
+
+    return NextResponse.json(updated);
+  } catch (error) {
+    return apiError(error);
   }
-
-  const updated = await prisma.boardPost.update({
-    where: { id: Number(id) },
-    data,
-    include: {
-      author: { select: { id: true, name: true, username: true } },
-      _count: { select: { comments: true } },
-    },
-  });
-
-  return NextResponse.json(updated);
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

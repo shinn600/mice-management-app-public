@@ -3,7 +3,7 @@ import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { experimentApprovalCreateSchema } from '@/lib/validators';
 import { requireSession, requireAdmin } from '@/lib/api-auth';
-import { accessibleApprovalIds } from '@/lib/compliance-access';
+import { accessibleApprovalIds, editableApprovalIds } from '@/lib/compliance-access';
 
 export async function GET() {
   const denied = await requireSession();
@@ -19,9 +19,14 @@ export async function GET() {
   const accessible = await accessibleApprovalIds(approvals.map((a) => a.id));
   const visible = accessible === null ? approvals : approvals.filter((a) => accessible.has(a.id));
 
-  // 閲覧できる＝変更・削除もできる、という対応関係にしてある。canManage は画面の
-  // ボタン出し分け用で、実際の可否は書き込み時にサーバ側が毎回判定する。
-  return NextResponse.json(visible.map((a) => ({ ...a, canManage: true })));
+  // canManage: 使用実績を記録できるか。閲覧できる＝記録もできる。
+  // canEdit  : 承認書レコード自体を変更・削除できるか。担当者未設定の承認書は admin のみで、
+  //            ここが canManage と一致しない（G1 の修正でボタンの出し分けを分離した）。
+  // どちらも画面用で、実際の可否は書き込み時にサーバ側が毎回判定する。
+  const editable = await editableApprovalIds(visible.map((a) => a.id));
+  return NextResponse.json(
+    visible.map((a) => ({ ...a, canManage: true, canEdit: editable === null || editable.has(a.id) })),
+  );
 }
 
 // 動物実験計画書（承認番号・使用可能頭数・期間）は規程上の記録であり、書き換えや削除は
