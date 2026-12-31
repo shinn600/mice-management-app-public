@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { prisma } from '@/lib/prisma';
+import { decryptSecret, encryptSecret, isEncrypted } from '@/lib/secret-box';
 
 // Board post/comment email notifications.
 // Both the sending account and the recipient are admin-editable from the Settings page
@@ -17,7 +18,11 @@ export async function getSmtpCredentials(): Promise<{ user: string; pass: string
   // identity than the env var half — mixing them would authenticate with the wrong password
   // (or the wrong account), so an incomplete DB pair is ignored entirely in favor of the env pair.
   if (byKey.smtpUser && byKey.smtpPass) {
-    return { user: byKey.smtpUser, pass: byKey.smtpPass };
+    // smtpPass は保存時に暗号化してある（E5。旧い平文の行はそのまま返る）。
+    const pass = decryptSecret(byKey.smtpPass);
+    // 復号できないときは「未設定」として扱い、通知をスキップする。壊れた値で Gmail に
+    // 認証を試み続けるとアカウント側で弾かれるおそれがあるため、黙って止めるほうが安全。
+    if (pass) return { user: byKey.smtpUser, pass };
   }
   if (process.env.SMTP_USER && process.env.SMTP_PASS) {
     return { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS };
@@ -96,4 +101,19 @@ ${truncate(notification.body)}
 `;
 
   await sendPlainEmail({ to, subject, text });
+}
+
+/**
+ * 旧形式（平文）で保存されている秘密値を暗号化し直す（E5 の移行）。
+ * サーバー起動時に一度だけ走らせる（src/instrumentation.ts）。暗号化済みなら何もしない。
+ * 失敗しても起動を妨げない——通知機能は任意であり、平文のままでも動作はするため。
+ */
+export async function migratePlaintextSecrets(): Promise<void> {
+  const row = await prisma.appSetting.findUnique({ where: { key: 'smtpPass' } });
+  if (!row?.value || isEncrypted(row.value)) return;
+  await prisma.appSetting.update({
+    where: { key: 'smtpPass' },
+    data: { value: encryptSecret(row.value) },
+  });
+  console.log('[mailer] migrated the stored SMTP password to encrypted-at-rest storage');
 }

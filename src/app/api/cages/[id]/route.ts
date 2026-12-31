@@ -6,12 +6,17 @@ import { canUseCage } from '@/lib/cage-access';
 import { accessibleApprovalIds } from '@/lib/compliance-access';
 import { cageUpdateSchema } from '@/lib/validators';
 import { apiError } from '@/lib/api-error';
+import { badPathId } from '@/lib/path-params';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireSession();
   if (denied) return denied;
 
   const { id } = await params;
+
+  const badId = badPathId(id, 'cage id');
+
+  if (badId) return badId;
   const cage = await prisma.cage.findUnique({
     where: { id: Number(id) },
     include: { rack: true, mice: { include: { strain: true } } },
@@ -49,6 +54,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (denied) return denied;
 
   const { id } = await params;
+
+  const badId = badPathId(id, 'cage id');
+
+  if (badId) return badId;
   if (!(await canUseCage(Number(id)))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
@@ -69,6 +78,10 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (denied) return denied;
 
   const { id } = await params;
+
+  const badId = badPathId(id, 'cage id');
+
+  if (badId) return badId;
   if (!(await canUseCage(Number(id)))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

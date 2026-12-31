@@ -4,7 +4,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { mouseCreateSchema } from '@/lib/validators';
 import { pcrResultToGenotype } from '@/lib/genotype';
 import { auth } from '@/auth';
-import { getAllowedStrainIds, canAccessStrain } from '@/lib/strain-access';
+import {
+  getAllowedStrainIds,
+  canAccessStrain,
+  canAccessAllMice,
+  canAccessSubstrain,
+} from '@/lib/strain-access';
 import { requireSession } from '@/lib/api-auth';
 import { canUseCage } from '@/lib/cage-access';
 
@@ -79,8 +84,19 @@ export async function POST(request: NextRequest) {
     if (!(await canAccessStrain(data.strainId))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+    // 親individual・サブ系統も検査する。PUT と同様、ここに検査が無かったため作成時点でも
+    // 他系統のマウスを親に指定でき、個体詳細API経由で中身を読み出せた（E1）。
+    const relatedMiceIds = [data.fatherId, data.motherId].filter(
+      (v): v is number => v !== undefined && v !== null,
+    );
+    if (relatedMiceIds.length > 0 && !(await canAccessAllMice(relatedMiceIds))) {
+      return NextResponse.json({ error: '指定された親個体は参照できません' }, { status: 403 });
+    }
+    if (data.substrainId != null && !(await canAccessSubstrain(data.substrainId))) {
+      return NextResponse.json({ error: '指定されたサブ系統は参照できません' }, { status: 403 });
+    }
     // 他グループが使用中のケージへマウスを入れられないようにする（空のケージは誰でも可）。
-    if (data.cageId && !(await canUseCage(Number(data.cageId)))) {
+    if (data.cageId != null && !(await canUseCage(Number(data.cageId)))) {
       return NextResponse.json({ error: 'このケージは使用できません' }, { status: 403 });
     }
     const mouse = await prisma.mouse.create({

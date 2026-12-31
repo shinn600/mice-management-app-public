@@ -98,3 +98,42 @@ export async function canAccessMatingPair(pairId: number): Promise<boolean> {
   if (!pair) return false;
   return ids.includes(pair.male.strainId);
 }
+
+/**
+ * 渡したマウスすべてにアクセスできるならtrue（1往復で判定）。空配列は「対象なし」でtrue。
+ *
+ * 親individual（fatherId / motherId）の書き込み検査に使う。以前はこの検査が無く、自分の
+ * マウスの親に他系統のマウスIDを指定でき、そのうえ個体詳細APIが親を伏せずに返していたため、
+ * **任意のマウスの全項目を読み出せた**（E1）。系統アクセス制御そのものの迂回だった。
+ */
+export async function canAccessAllMice(mouseIds: number[]): Promise<boolean> {
+  const ids = await getAllowedStrainIds();
+  if (ids === null) return true; // admin
+  const unique = [...new Set(mouseIds)];
+  if (unique.length === 0) return true;
+
+  const mice = await prisma.mouse.findMany({
+    where: { id: { in: unique } },
+    select: { id: true, strainId: true },
+  });
+  // 存在しないIDは false（外部キー違反で500にするのではなく、ここで403/400に倒す）。
+  if (mice.length !== unique.length) return false;
+  return mice.every((m) => ids.includes(m.strainId));
+}
+
+/**
+ * サブ系統が、自分のアクセスできる系統に属しているか。
+ * サブ系統の登録・編集は admin 限定だが、「どのマウスにどのサブ系統を付けるか」は一般ユーザーも
+ * 行うため、付け先として他系統のサブ系統を指定できないようにする（E1）。
+ */
+export async function canAccessSubstrain(substrainId: number): Promise<boolean> {
+  const ids = await getAllowedStrainIds();
+  if (ids === null) return true; // admin
+
+  const substrain = await prisma.substrain.findUnique({
+    where: { id: substrainId },
+    select: { strainId: true },
+  });
+  if (!substrain) return false;
+  return ids.includes(substrain.strainId);
+}

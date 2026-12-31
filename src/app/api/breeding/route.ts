@@ -42,7 +42,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
     // 交配ペアにケージを指定すると雌雄ともそのケージへ移動するため、ケージ側の可否も見る。
-    if (data.cageId && !(await canUseCage(Number(data.cageId)))) {
+    // 0 を渡して検査ごと飛ばせないよう、null でない限り必ず検査する（C2 と同じ形）。
+    if (data.cageId != null && !(await canUseCage(Number(data.cageId)))) {
       return NextResponse.json({ error: 'このケージは使用できません' }, { status: 403 });
     }
     const pair = await prisma.matingPair.create({

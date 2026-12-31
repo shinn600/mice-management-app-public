@@ -42,7 +42,7 @@ export const mouseCreateSchema = z.object({
 });
 
 export const genotypingCreateSchema = z.object({
-  mouseId: z.number({ error: 'マウスIDは必須です' }),
+  mouseId: z.number({ error: 'マウスIDは必須です' }).int().positive(),
   targetGene: z.string().min(1, '対象遺伝子は必須です'),
   pcrResult: z.enum(['wt/wt', 'wt/mut', 'mut/mut'], { error: 'PCR結果を選択してください' }),
   testedDate: z.string().optional().nullable(),
@@ -74,14 +74,14 @@ export const weaningSchema = z.object({
   pups: z.array(z.object({
     sex: z.enum(['M', 'F'], { error: '性別を選択してください' }),
   })).min(1, '少なくとも1匹は必要です'),
-  strainId: z.number().optional(),
-  substrainId: z.number().optional().nullable(),
+  strainId: z.number().int().positive().optional(),
+  substrainId: z.number().int().positive().optional().nullable(),
 });
 
 export const cageCreateSchema = z.object({
   cageCode: z.string().min(1, 'ケージコードは必須です'),
   maxCapacity: z.number().int().min(1, '最大収容数は1以上で入力してください').default(5),
-  rackId: z.number().optional().nullable(),
+  rackId: z.number().int().positive().optional().nullable(),
   shelfNumber: z.string().optional().nullable(),
   note: z.string().optional().nullable(),
 });

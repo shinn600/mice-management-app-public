@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { canAccessMouse } from '@/lib/strain-access';
 import { canManageApproval } from '@/lib/compliance-access';
 import { requireSession } from '@/lib/api-auth';
+import { badPathId } from '@/lib/path-params';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireSession();
@@ -11,6 +12,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   try {
     const { id } = await params;
+    const badId = badPathId(id, 'approval id');
+    if (badId) return badId;
     // 使用実績の記録も、その承認書の担当者（と admin）に限定する。
     if (!(await canManageApproval(Number(id)))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

@@ -4,12 +4,17 @@ import { boardCommentCreateSchema } from '@/lib/validators';
 import { sendBoardNotification } from '@/lib/mailer';
 import { getCurrentUserId } from '@/lib/strain-access';
 import { requireSession } from '@/lib/api-auth';
+import { badPathId } from '@/lib/path-params';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireSession();
   if (denied) return denied;
 
   const { id } = await params;
+
+  const badId = badPathId(id, 'post id');
+
+  if (badId) return badId;
   const postId = Number(id);
 
   const post = await prisma.boardPost.findUnique({ where: { id: postId } });

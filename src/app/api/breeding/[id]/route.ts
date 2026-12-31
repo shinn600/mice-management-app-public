@@ -33,7 +33,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const body = await request.json();
 
   // ケージ変更は雌雄のマウスをそのケージへ移すため、移動先ケージの可否を確認する。
-  if (body.cageId && !(await canUseCage(Number(body.cageId)))) {
+  // 0 を渡して検査ごと飛ばせないよう、送られてきて null でない限り必ず検査する（C2 と同じ形）。
+  if ('cageId' in body && body.cageId !== null && body.cageId !== ''
+      && (!Number.isInteger(Number(body.cageId)) || Number(body.cageId) <= 0)) {
+    return NextResponse.json({ error: 'Invalid cage id' }, { status: 400 });
+  }
+  if ('cageId' in body && body.cageId !== null && body.cageId !== '' && !(await canUseCage(Number(body.cageId)))) {
     return NextResponse.json({ error: 'このケージは使用できません' }, { status: 403 });
   }
 

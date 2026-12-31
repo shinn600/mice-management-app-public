@@ -7,6 +7,14 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
 
+  // 旧形式で保存されている秘密値を暗号化し直す（E5）。起動時に一度だけ。
+  try {
+    const { migratePlaintextSecrets } = await import('@/lib/mailer');
+    await migratePlaintextSecrets();
+  } catch (err) {
+    console.error('[secret-box] migration failed:', err);
+  }
+
   const { checkAndSendDueDateReminders } = await import('@/lib/due-date-reminders');
 
   // Checked hourly rather than precisely at midnight — cheap to run, and idempotent via the

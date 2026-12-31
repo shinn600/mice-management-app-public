@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { canAccessMatingPair } from '@/lib/strain-access';
+import { parsePathId } from '@/lib/path-params';
 
 /**
  * 交配ペア配下のネストしたAPI（出産記録・プラグチェック）用のアクセスゲート。
@@ -18,14 +19,9 @@ import { canAccessMatingPair } from '@/lib/strain-access';
  * を返すので canAccessMatingPair は false になるが、401 ではなく 403 を返してしまう。
  */
 
-/** パスのIDを正の整数として読む。読めなければ 400。 */
-export function parsePathId(raw: string, label: string) {
-  const id = Number(raw);
-  if (!Number.isInteger(id) || id <= 0) {
-    return { error: NextResponse.json({ error: `Invalid ${label}` }, { status: 400 }) };
-  }
-  return { id };
-}
+// パスIDの検証は src/lib/path-params.ts へ移した（交配以外のルートでも使うため）。
+// 既存の呼び出し元のために、ここからも引き続き参照できるようにしておく。
+export { parsePathId };
 
 /** パスの交配ペアIDを検証し、現在のユーザーがそのペアにアクセスできるか確かめる。 */
 export async function guardMatingPair(idRaw: string) {

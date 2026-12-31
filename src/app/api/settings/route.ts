@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-error';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin, currentUser } from '@/lib/api-auth';
+import { encryptSecret } from '@/lib/secret-box';
 
 // AppSetting keys that hold secrets — never echoed back to the client as-is.
 const SECRET_KEYS = ['smtpPass'];
@@ -65,10 +66,12 @@ export async function PUT(request: NextRequest) {
       if (SECRET_KEYS.includes(key) && value === '') continue; // leave unchanged
       if (value === '') { results[key] = ''; continue; } // handled by the delete pass above
 
+      // 秘密値は保存時に暗号化する（E5）。DBのコピーが漏れただけでは復号できないようにする。
+      const stored = SECRET_KEYS.includes(key) ? encryptSecret(value) : value;
       const setting = await prisma.appSetting.upsert({
         where: { key },
-        update: { value },
-        create: { key, value },
+        update: { value: stored },
+        create: { key, value: stored },
       });
       results[setting.key] = SECRET_KEYS.includes(key) ? '••••••••' : setting.value;
     }

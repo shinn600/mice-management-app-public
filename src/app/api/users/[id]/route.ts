@@ -6,6 +6,7 @@ import { getCurrentUserId } from '@/lib/strain-access';
 import { requireAdmin } from '@/lib/api-auth';
 import { apiError, uniqueViolationFields } from '@/lib/api-error';
 import { normalizeDisplayName } from '@/lib/validators';
+import { badPathId } from '@/lib/path-params';
 
 // 管理者が0人になると復旧できない（/setup はユーザー数0のときしか動かない）ため、
 // 最後の管理者の削除・降格を拒否する。
@@ -52,6 +53,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const denied = await requireAdmin();
   if (denied) return denied;
   const { id } = await params;
+  const badId = badPathId(id, 'user id');
+  if (badId) return badId;
   const targetId = Number(id);
 
   // 自分自身は削除不可。
@@ -102,6 +105,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const denied = await requireAdmin();
   if (denied) return denied;
   const { id } = await params;
+  const badId = badPathId(id, 'user id');
+  if (badId) return badId;
   const body = await req.json();
   const { password, name, role } = body;
 
@@ -116,11 +121,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   // User.name は一意制約付き。空白のみ・空文字は「未設定」として null にそろえる。
   if (name !== undefined) data.name = normalizeDisplayName(name) as unknown as string;
   if (role) {
+    // ロールは既知の2値だけに正規化する。POST /api/users には同じ正規化（safeRole）を
+    // 入れていたのにこちらが残っており、`{"role":"superadmin"}` のような未知の文字列を
+    // そのまま保存できた（E3）。権限が増えるわけではないが、role 列に未知の値が入ると
+    // 以後 `role !== 'admin'` 以外の書き方をした判定が増えたときに挙動が読めなくなる。
+    const safeRole = role === 'admin' ? 'admin' : 'user';
     // admin を外す変更で管理者が0人になるのを防ぐ（自分自身の降格も含む）。
-    if (role !== 'admin' && (await wouldRemoveLastAdmin(Number(id)))) {
+    if (safeRole !== 'admin' && (await wouldRemoveLastAdmin(Number(id)))) {
       return NextResponse.json({ error: '最後の管理者から管理者権限を外すことはできません' }, { status: 400 });
     }
-    data.role = role;
+    data.role = safeRole;
   }
 
   try {

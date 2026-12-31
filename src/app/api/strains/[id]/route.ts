@@ -4,12 +4,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { strainUpdateSchema } from '@/lib/validators';
 import { canAccessStrain } from '@/lib/strain-access';
 import { requireSession, requireAdmin } from '@/lib/api-auth';
+import { badPathId } from '@/lib/path-params';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireSession();
   if (denied) return denied;
 
   const { id } = await params;
+
+  const badId = badPathId(id, 'strain id');
+
+  if (badId) return badId;
   if (!(await canAccessStrain(Number(id)))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   const strain = await prisma.strain.findUnique({
     where: { id: Number(id) },
@@ -26,6 +31,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
   try {
     const { id } = await params;
+    const badId = badPathId(id, 'strain id');
+    if (badId) return badId;
     if (!(await canAccessStrain(Number(id)))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const body = await request.json();
     const data = strainUpdateSchema.parse(body);
@@ -41,6 +48,10 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (denied) return denied;
 
   const { id } = await params;
+
+  const badId = badPathId(id, 'strain id');
+
+  if (badId) return badId;
   if (!(await canAccessStrain(Number(id)))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   await prisma.strain.delete({ where: { id: Number(id) } });
   return NextResponse.json({ success: true });

@@ -5,6 +5,7 @@ import { weaningSchema } from '@/lib/validators';
 import { generateMouseCode, isBackgroundStrainOf } from '@/lib/utils';
 import { auth } from '@/auth';
 import { guardLitterOfPair, guardMatingPair } from '@/lib/breeding-access';
+import { canAccessStrain, canAccessSubstrain } from '@/lib/strain-access';
 import { requireSession } from '@/lib/api-auth';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string; litterId: string }> }) {
@@ -54,6 +55,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (!data.strainId) {
         return NextResponse.json({ error: '系統を選択してください', needsStrainSelection: true, strains: [maleStrain, femaleStrain] }, { status: 400 });
       }
+      // 選べるのは両親どちらかの系統だけ。以前は任意の系統IDを受け付けていたため、
+      // 画面が2択しか出していないにもかかわらず、APIを直接叩けば**アクセス権の無い系統に
+      // マウスを作成**できた（E2）。画面の選択肢をサーバー側でも強制する。
+      if (data.strainId !== maleStrain.id && data.strainId !== femaleStrain.id) {
+        return NextResponse.json(
+          { error: '両親いずれかの系統を選択してください', needsStrainSelection: true, strains: [maleStrain, femaleStrain] },
+          { status: 400 },
+        );
+      }
+      // 交配ペアの判定（canAccessMatingPair）はオスの系統しか見ないため、メス側の系統を
+      // 選んだ場合にそこへのアクセス権があるとは限らない。ここで明示的に確かめる。
+      if (!(await canAccessStrain(data.strainId))) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
       const selectedStrain = await prisma.strain.findUnique({ where: { id: data.strainId } });
       if (!selectedStrain) return NextResponse.json({ error: '無効な系統IDです' }, { status: 400 });
       strainId = selectedStrain.id;
@@ -88,6 +103,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       resolvedSubstrainId = maleSubId;
     } else {
       resolvedSubstrainId = data.substrainId ?? null;
+    }
+
+    // 利用者が明示的に指定したサブ系統は、両親から自動導出した場合と違いアクセス権を
+    // 確かめる必要がある（E1 と同じ理由。両親由来のIDはペアの検査を通っているので対象外）。
+    if (
+      data.substrainId != null &&
+      resolvedSubstrainId === data.substrainId &&
+      !(await canAccessSubstrain(data.substrainId))
+    ) {
+      return NextResponse.json({ error: '指定されたサブ系統は参照できません' }, { status: 403 });
     }
 
     const mice = [];

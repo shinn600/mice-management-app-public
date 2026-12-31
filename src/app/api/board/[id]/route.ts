@@ -2,12 +2,17 @@ import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { boardPostUpdateSchema } from '@/lib/validators';
 import { requireSession, currentUser } from '@/lib/api-auth';
+import { badPathId } from '@/lib/path-params';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireSession();
   if (denied) return denied;
 
   const { id } = await params;
+
+  const badId = badPathId(id, 'post id');
+
+  if (badId) return badId;
   const post = await prisma.boardPost.findUnique({
     where: { id: Number(id) },
     include: {
@@ -32,6 +37,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   const { id } = await params;
+
+  const badId = badPathId(id, 'post id');
+
+  if (badId) return badId;
   const post = await prisma.boardPost.findUnique({ where: { id: Number(id) }, include: { author: true } });
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
@@ -63,6 +72,10 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   }
 
   const { id } = await params;
+
+  const badId = badPathId(id, 'post id');
+
+  if (badId) return badId;
   const post = await prisma.boardPost.findUnique({ where: { id: Number(id) }, include: { author: true } });
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
