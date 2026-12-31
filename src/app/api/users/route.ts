@@ -47,8 +47,6 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-
   const body = await req.json();
   const { username, password, name, role } = body;
 
@@ -60,7 +58,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  if (!username || !password) {
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
     return NextResponse.json({ error: 'username and password are required' }, { status: 400 });
   }
 
@@ -73,6 +71,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'パスワードにユーザーIDと同じ文字列は使用できません' }, { status: 400 });
   }
 
+  // ロールはボディの値をそのまま通さず、既知の2値だけを受け付ける。権限を与えるのは 'admin'
+  // だけなので現状の実害は無いが、未知の文字列が role 列に入ると、以後 `role !== 'admin'` 以外の
+  // 書き方をした判定が増えたときに挙動が読めなくなる。入口で正規化しておく。
+  const safeRole = role === 'admin' ? 'admin' : 'user';
+
   const hashed = await bcrypt.hash(password, 12);
   try {
     const user = await prisma.user.create({
@@ -80,7 +83,7 @@ export async function POST(req: NextRequest) {
         username,
         password: hashed,
         name: normalizeDisplayName(name),
-        role: count === 0 ? 'admin' : (role || 'user'),
+        role: count === 0 ? 'admin' : safeRole,
       },
       select: { id: true, username: true, name: true, role: true, createdAt: true },
     });

@@ -24,18 +24,20 @@ export const strainCreateSchema = z.object({
 
 export const strainUpdateSchema = strainCreateSchema.partial();
 
+// ID項目は正の整数に限る。0 や負数・小数を受けると、アクセス判定を通り抜けたあと
+// 外部キー違反で 500 になる（400 で止めるべき入力）。
 export const mouseCreateSchema = z.object({
   mouseCode: z.string().min(1, 'マウスIDは必須です'),
   sex: z.enum(['M', 'F'], { error: '性別を選択してください' }),
   birthDate: z.string().optional().nullable(),
-  strainId: z.number({ error: '系統を選択してください' }),
-  substrainId: z.number().optional().nullable(),
-  fatherId: z.number().optional().nullable(),
-  motherId: z.number().optional().nullable(),
+  strainId: z.number({ error: '系統を選択してください' }).int().positive(),
+  substrainId: z.number().int().positive().optional().nullable(),
+  fatherId: z.number().int().positive().optional().nullable(),
+  motherId: z.number().int().positive().optional().nullable(),
   status: z.enum(['alive', 'dead', 'processed']).default('alive'),
   identificationMethod: z.string().optional().nullable(),
   identificationNote: z.string().optional().nullable(),
-  cageId: z.number().optional().nullable(),
+  cageId: z.number().int().positive().optional().nullable(),
   note: z.string().optional().nullable(),
 });
 
@@ -48,10 +50,10 @@ export const genotypingCreateSchema = z.object({
 });
 
 export const matingPairCreateSchema = z.object({
-  maleId: z.number({ error: 'オスを選択してください' }),
-  femaleId: z.number({ error: 'メスを選択してください' }),
+  maleId: z.number({ error: 'オスを選択してください' }).int().positive(),
+  femaleId: z.number({ error: 'メスを選択してください' }).int().positive(),
   startDate: z.string().min(1, '交配開始日は必須です'),
-  cageId: z.number().optional().nullable(),
+  cageId: z.number().int().positive().optional().nullable(),
   note: z.string().optional().nullable(),
 });
 

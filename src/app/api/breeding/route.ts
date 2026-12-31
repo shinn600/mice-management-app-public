@@ -30,6 +30,10 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    // 中央ゲートを必ず通す（mice POST と同じ理由。api-auth.ts の説明を参照）。
+    const denied = await requireSession();
+    if (denied) return denied;
+
     const session = await auth();
     const createdBy = (session?.user as any)?.name ?? null;
     const body = await request.json();

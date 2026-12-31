@@ -64,11 +64,19 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    // 中央ゲートを必ず通す。以前は auth() を直接呼ぶだけで requireSession() が無く、
+    // 未認証でも getAllowedStrainIds() が [] を返すおかげで「たまたま」閉じていた。
+    // 「全APIルートが中央ゲートを通る」という不変条件は、偶然ではなく明示で守る。
+    const denied = await requireSession();
+    if (denied) return denied;
+
     const session = await auth();
     const createdBy = (session?.user as any)?.name ?? null;
     const body = await request.json();
     const data = mouseCreateSchema.parse(body);
-    if (data.strainId && !(await canAccessStrain(Number(data.strainId)))) {
+    // 系統の確認は無条件に行う。以前は `if (data.strainId && ...)` と条件付きだったため、
+    // strainId に 0（偽値）を渡すと検査ごと飛ばせた（その先はFK違反で500になっていた）。
+    if (!(await canAccessStrain(data.strainId))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
     // 他グループが使用中のケージへマウスを入れられないようにする（空のケージは誰でも可）。
