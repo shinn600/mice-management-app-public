@@ -42,7 +42,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const badId = badPathId(id, 'post id');
 
   if (badId) return badId;
-  const post = await prisma.boardPost.findUnique({ where: { id: Number(id) }, include: { author: true } });
+  // 本人確認に使うのは authorId だけ。`include: { author: true }` だと User 行が丸ごと
+  // ——bcrypt ハッシュを含めて——メモリ上のオブジェクトに乗る。この post を返す改修を
+  // 入れた瞬間に漏れる形なので、必要な列だけに絞っておく。
+  const post = await prisma.boardPost.findUnique({
+    where: { id: Number(id) },
+    select: { authorId: true },
+  });
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   // Only author can edit title/body/category/priority. Status and pinned can be changed by anyone.
@@ -83,7 +89,13 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const badId = badPathId(id, 'post id');
 
   if (badId) return badId;
-  const post = await prisma.boardPost.findUnique({ where: { id: Number(id) }, include: { author: true } });
+  // 本人確認に使うのは authorId だけ。`include: { author: true }` だと User 行が丸ごと
+  // ——bcrypt ハッシュを含めて——メモリ上のオブジェクトに乗る。この post を返す改修を
+  // 入れた瞬間に漏れる形なので、必要な列だけに絞っておく。
+  const post = await prisma.boardPost.findUnique({
+    where: { id: Number(id) },
+    select: { authorId: true },
+  });
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   // 他人の投稿を消せてしまわないよう、表示名ではなくIDで本人確認する。

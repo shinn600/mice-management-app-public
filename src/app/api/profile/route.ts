@@ -14,7 +14,12 @@ import { requireSession } from '@/lib/api-auth';
 async function getCurrentUser() {
   const userId = await getCurrentUserId();
   if (userId === null) return null;
-  return prisma.user.findUnique({ where: { id: userId } });
+  // 必要な列だけに絞る。select を省くと password（bcrypt ハッシュ）まで取ってきてしまい、
+  // この戻り値をそのまま返す改修を入れた瞬間に漏れる。
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, username: true, name: true, email: true },
+  });
 }
 
 export async function GET() {
