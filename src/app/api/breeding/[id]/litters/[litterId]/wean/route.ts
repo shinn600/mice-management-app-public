@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { weaningSchema } from '@/lib/validators';
 import { generateMouseCode, isBackgroundStrainOf } from '@/lib/utils';
 import { auth } from '@/auth';
-import { canAccessMatingPair } from '@/lib/strain-access';
+import { guardLitterOfPair, guardMatingPair } from '@/lib/breeding-access';
 import { requireSession } from '@/lib/api-auth';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string; litterId: string }> }) {
@@ -14,12 +14,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const session = await auth();
     const createdBy = (session?.user as any)?.name ?? null;
     const { id, litterId } = await params;
-    if (!(await canAccessMatingPair(Number(id)))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    // ペアへのアクセス可否だけでなく、その出産記録が本当にこのペアのものかも確かめる
+    // （パスの litterId は任意の値を渡せるため。詳細は breeding-access.ts）。
+    const pair = await guardMatingPair(id);
+    if (pair.error) return pair.error;
+    const target = await guardLitterOfPair(pair.pairId, litterId);
+    if (target.error) return target.error;
     const body = await request.json();
     const data = weaningSchema.parse(body);
 
     const litter = await prisma.litter.findUnique({
-      where: { id: Number(litterId) },
+      where: { id: target.litterId },
       include: {
         matingPair: {
           include: {
@@ -123,7 +128,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     await prisma.litter.update({
-      where: { id: Number(litterId) },
+      where: { id: target.litterId },
       data: { weaningDate: new Date(data.weaningDate) },
     });
 
